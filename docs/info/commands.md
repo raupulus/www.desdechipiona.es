@@ -1,6 +1,6 @@
 # Módulo: Comandos Artisan
 
-*Última actualización: 2026-11-11*
+*Última actualización: 2026-12-01*
 
 > Catálogo y especificación técnica exhaustiva de los comandos Artisan personalizados de la plataforma.
 
@@ -16,7 +16,7 @@ La plataforma incluye 7 comandos Artisan personalizados en `app/Console/Commands
 | **project:clear** | `project:clear {--force} {--rotate-key}` | `app/Console/Commands/ProjectClear.php` | Limpieza integral de cachés y colas, rotación segura opcional de `APP_KEY` (preservando `APP_PREVIOUS_KEYS`) y `composer dump-autoload` |
 | **project:dummy** | `project:dummy {--fresh}` | `app/Console/Commands/ProjectDummy.php` | Población de datos corporativos de muestra en todos los módulos (bloqueado en producción) |
 | **chipiona:import-corpus** | `chipiona:import-corpus {--path=} {--clean}` | `app/Console/Commands/ImportChipionaCorpus.php` | Importa, categoriza y relaciona el corpus privado de investigación desde fuera del repositorio git |
-| **chipiona:sanitize-content** | `chipiona:sanitize-content {--dry-run}` | `app/Console/Commands/SanitizeContentCommand.php` | Sanea páginas en base de datos eliminando notas de investigación, indicios de archivo internos y enlaces rotos |
+| **chipiona:sanitize-content** | `chipiona:sanitize-content {--dry-run}` | `app/Console/Commands/SanitizeContentCommand.php` | Sanea páginas y noticias en base de datos eliminando notas de investigación, códigos `[F-XXXX]`, cuestiones abiertas y enlaces rotos |
 | **sitemap:generate** | `sitemap:generate` | `app/Console/Commands/GenerateSitemap.php` | Generación de `public/sitemap.xml` con alternates `hreflang` para todas las rutas públicas |
 | **manual:generate-pdf** | `manual:generate-pdf` | `app/Console/Commands/GenerateManualPdf.php` | Compilación de los manuales Markdown (`docs/manual/`) a PDFs corporativos con DomPDF |
 
@@ -165,7 +165,7 @@ php artisan chipiona:import-corpus --clean
 
 **Archivo**: `app/Console/Commands/SanitizeContentCommand.php`
 
-Inspecciona y sanea todas las páginas del catálogo en base de datos. Elimina notas internas de investigación (`## Notas de investigación`), indicios de archivo preliminares (`## Indicios pendientes`, `## Pending clues`), confirmaciones orales (`## Confirmación local`) y tareas de ampliación (`## Para ampliar`). Además, resuelve alias tipográficos de slugs y elimina enlaces a archivos no publicados o carpetas internas del repositorio (`00-proyecto`, `nota-indicios.md`).
+Inspecciona y sanea todas las páginas y noticias del catálogo en base de datos. Elimina notas internas de investigación (`## Notas de investigación`), indicios de archivo preliminares (`## Indicios pendientes`, `## Pending clues`), cuestiones abiertas (`## Cuestiones abiertas`, `## Open questions`, `## Open issues`), checklists (`- [ ]`), códigos internos `[F-XXXX]`, confirmaciones orales (`## Confirmación local`) y tareas de ampliación (`## Para ampliar`). Además, resuelve alias tipográficos de slugs y elimina enlaces a archivos no publicados o carpetas internas del repositorio (`00-proyecto`, `nota-indicios.md`).
 
 ```bash
 # Modo simulación (no escribe en base de datos):

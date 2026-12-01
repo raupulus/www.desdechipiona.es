@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\News;
 use App\Models\Page;
 use App\Services\ContentAutoLinker;
 use Illuminate\Console\Command;
@@ -20,7 +21,7 @@ class SanitizeContentCommand extends Command
      *
      * @var string
      */
-    protected $description = 'Sanea el contenido de las páginas eliminando notas de investigación, indicios internos y enlaces rotos.';
+    protected $description = 'Sanea el contenido de páginas y noticias eliminando notas de investigación, códigos internos, indicios y enlaces rotos.';
 
     /**
      * Execute the console command.
@@ -89,15 +90,70 @@ class SanitizeContentCommand extends Command
             }
         }
 
+        $newsItems = News::all();
+        $modifiedNewsCount = 0;
+        $modifiedNewsSlugs = [];
+
+        foreach ($newsItems as $news) {
+            $changed = false;
+            $updatedContent = [];
+            $updatedExcerpt = [];
+
+            foreach (['es', 'en'] as $locale) {
+                $rawContent = (string) $news->getTranslation('content', $locale);
+                if ($rawContent !== '') {
+                    $cleaned = Page::sanitizeContentBody($rawContent);
+                    $cleaned = $autoLinker->linkContent($cleaned, '', [], $validSlugs);
+
+                    if ($cleaned !== $rawContent) {
+                        $changed = true;
+                    }
+                    $updatedContent[$locale] = $cleaned;
+                } else {
+                    $updatedContent[$locale] = $rawContent;
+                }
+
+                $rawExcerpt = (string) $news->getTranslation('excerpt', $locale);
+                if ($rawExcerpt !== '') {
+                    $cleanedExcerpt = Page::sanitizeContentBody($rawExcerpt);
+                    $cleanedExcerpt = $autoLinker->linkContent($cleanedExcerpt, '', [], $validSlugs);
+
+                    if ($cleanedExcerpt !== $rawExcerpt) {
+                        $changed = true;
+                    }
+                    $updatedExcerpt[$locale] = $cleanedExcerpt;
+                } else {
+                    $updatedExcerpt[$locale] = $rawExcerpt;
+                }
+            }
+
+            if ($changed) {
+                $modifiedNewsCount++;
+                $modifiedNewsSlugs[] = $news->slug;
+
+                if (! $dryRun) {
+                    $news->setTranslations('content', $updatedContent);
+                    $news->setTranslations('excerpt', $updatedExcerpt);
+                    $news->saveQuietly();
+                }
+            }
+        }
+
         $this->info(sprintf(
-            '✓ Saneamiento completado: %d de %d páginas %s.',
+            '✓ Saneamiento completado: %d de %d páginas y %d de %d noticias %s.',
             $modifiedCount,
             $pages->count(),
+            $modifiedNewsCount,
+            $newsItems->count(),
             $dryRun ? 'requieren saneamiento' : 'fueron saneadas con éxito'
         ));
 
         if (! empty($modifiedSlugs)) {
             $this->line('Páginas afectadas: '.implode(', ', array_slice($modifiedSlugs, 0, 15)).($modifiedCount > 15 ? sprintf(' ...y %d más', $modifiedCount - 15) : ''));
+        }
+
+        if (! empty($modifiedNewsSlugs)) {
+            $this->line('Noticias afectadas: '.implode(', ', array_slice($modifiedNewsSlugs, 0, 15)).($modifiedNewsCount > 15 ? sprintf(' ...y %d más', $modifiedNewsCount - 15) : ''));
         }
 
         return Command::SUCCESS;

@@ -5,7 +5,7 @@ description: Guía de redacción periodística y documental para artículos, pá
 
 # Skill de Redactor Periodístico de Desde Chipiona (`chipiona-journalist`)
 
-*Última actualización: 2026-11-03*
+*Última actualización: 2026-12-01*
 
 Esta skill define el perfil editorial, la voz narrativa, las reglas de rigor documental y la estructura técnica obligatoria para redactar cualquier contenido publicado en **Desde Chipiona** (`https://desdechipiona.es`), proyecto de investigación y divulgación creado por **Raúl Caro Pastorino** (`https://raupulus.dev`).
 
@@ -39,14 +39,18 @@ El sello de identidad de **Desde Chipiona** frente a cualquier otra web local es
 
 | Nivel (`evidence_level`) | Etiqueta en la Web | Cuándo usarlo y cómo redactarlo |
 |---|---|---|
-| `consolidado` | **Información Contrastada (Consolidado)** | Hechos respaldados por múltiples fuentes primarias independientes, legajos de archivo, epigrafía o consenso científico firme. Citar siempre el código `[F-XXXX]`. |
-| `documentado` | **Documentado en Fuentes** | Hechos respaldados por al menos una fuente primaria o académica sólida (`[F-XXXX]`), aunque queden detalles secundarios por ampliar. |
+| `consolidado` | **Información Contrastada (Consolidado)** | Hechos respaldados por múltiples fuentes primarias independientes, legajos de archivo, epigrafía o consenso científico firme. Citar las fuentes de forma natural en la prosa (p. ej. *«según el Catastro de Ensenada de 1751»*) y registrarlas en `source_references`. |
+| `documentado` | **Documentado en Fuentes** | Hechos respaldados por al menos una fuente primaria o académica sólida (nombrada en texto legible y registrada en `source_references`), aunque queden detalles secundarios por ampliar. |
 | `tradicion` | **Mito, Leyenda o Tradición Oral** | Relatos populares, leyendas piadosas o memoria oral transmitida de generación en generación sin documento coetáneo que lo pruebe. **Obligatorio** introducirlo con fórmulas claras: *«Cuenta la tradición marinera que…»*, *«Según la leyenda conservada en el santuario, aunque sin respaldo documental de la época…»*. |
 | `discutido` | **Hipótesis o Dato en Estudio** | Asuntos donde los historiadores o arqueólogos discrepan o donde existen errores frecuentes en la divulgación popular (p. ej., la ubicación exacta de la *Turris Caepionis* o el falso mito de la independencia municipal en 1490). Se explican todas las posturas con claridad y respeto. |
 
-### Reglas irrenunciables de verificación:
-- **Nunca copiar ni parafrasear frase a frase**: Toda redacción debe ser 100 % original, sintetizando los datos verificados en el corpus de investigación (`[F-XXXX]`) con voz propia.
-- **Desmontar errores populares con amabilidad**: Cuando un dato muy repetido en internet sea falso o inexacto (como confundir la pesquisa fiscal de junio de 1490 `[F-0076]` con una independencia municipal, o dar por seguro un origen fenicio del nombre sin pruebas arqueológicas `[F-0080]`), explícalo con cercanía pedagógica en el campo `evidence_note` y dentro del artículo.
+### Reglas irrenunciables de verificación y publicación web:
+- **Prohibido exponer códigos internos ni jerga de archivo en la web pública**:
+  - **NUNCA** incluir códigos internos como `[F-XXXX]`, `` `[F-0001]` `` o `(F-0001)` dentro del título, extracto, `evidence_note` ni cuerpo del artículo publicado. Las vistas públicas ya renderizan automáticamente el bloque legible de fuentes desde `source_references`.
+  - **NUNCA** incluir secciones internas de trabajo (`## Cuestiones abiertas`, `## Open questions`, `## Open issues`), listas de tareas (`- [ ] ...`), pies de ilustración automática (`*Ilustración generada por IA...*`) ni expresiones propias de borrador (*«en el corpus»*, *«esta ficha»*, *«no consta en el corpus»*, *«su biografía está por hacer»*).
+  - Cuando un dato no esté documentado todavía, redactarlo con naturalidad para el lector final (p. ej. *«Hasta hoy no se ha localizado documentación de archivo que confirme…»*).
+- **Nunca copiar ni parafrasear frase a frase**: Toda redacción debe ser 100 % original, sintetizando los datos verificados con voz propia y citando las fuentes en prosa comprensible (*«según el Archivo Histórico de la Nobleza»*, *«tal como documentan Rico y Domergue (2010)»*).
+- **Desmontar errores populares con amabilidad**: Cuando un dato muy repetido en internet sea falso o inexacto (como confundir la pesquisa fiscal de junio de 1490 con una independencia municipal, o dar por seguro un origen fenicio del nombre sin pruebas arqueológicas), explícalo con cercanía pedagógica en el campo `evidence_note` y dentro del artículo.
 - **Autoría transparente**: Recordar siempre que el texto forma parte de la investigación personal e iniciativa privada de **Raúl Caro Pastorino**.
 
 ---
@@ -73,7 +77,7 @@ Cada entrada redactada o importada a la plataforma debe completar todos sus camp
 - **`evidence_level` / `evidence_note` / `source_references`**:
   - Nivel de evidencia (`EvidenceLevel`).
   - Nota de rigor (`evidence_note`) redactada en 2-3 frases directas que expliquen al lector qué parte está probada en archivo y qué parte es tradición o debate.
-  - Lista de códigos de fuente (`source_references`, ej. `["F-0001", "F-0071", "F-0078"]`).
+  - Lista estructurada de fuentes (`source_references` en formato `{id, title, author, year, url}`), manteniendo el identificador `id` solo como metadato interno de BD para trazabilidad mientras la web muestra título, autor, año y enlace sin códigos internos.
 - **`latitude` / `longitude` / `location_name`**: Coordenadas GPS reales en Chipiona para situar el contenido en el mapa interactivo y en el buscador geográfico.
 
 ### 3.2. Cuerpo del Artículo en Markdown (`content`)
@@ -83,10 +87,10 @@ El contenido Markdown debe estructurarse en **4 o 5 bloques oxigenados**:
 ## 1. El pulso del lugar (Introducción sensorial y contexto)
 Dos párrafos breves que sitúen al lector en Chipiona hoy y le expliquen por qué este monumento, playa, episodio histórico o especie natural es una pieza clave de nuestra identidad.
 
-> **En pocas palabras:** Un dato o cita breve que resuma la importancia histórica o natural del tema con su referencia `[F-XXXX]`.
+> **En pocas palabras:** Un dato o cita breve que resuma la importancia histórica o natural del tema, nombrando la fuente de forma natural si procede.
 
 ## 2. Lo que dicen los documentos y la historia (Desarrollo riguroso)
-Relato cronológico o temático con fechas exactas, nombres propios y explicación sencilla de los términos locales. Cada afirmación relevante lleva su referencia `[F-XXXX]`.
+Relato cronológico o temático con fechas exactas, nombres propios y explicación sencilla de los términos locales. Cada afirmación relevante menciona su respaldo documental de forma comprensible (sin códigos `[F-XXXX]`).
 
 ### Claves para entenderlo de un vistazo
 - **Hito o característica 1**: Explicación clara y directa.
@@ -115,7 +119,7 @@ Consejos prácticos, respetuosos con el patrimonio y la naturaleza (especialment
 
 - [ ] ¿El tono suena a un periodista chipionero culto, cercano y apasionado por su pueblo, sin tecnicismos fríos ni frases de folleto turístico?
 - [ ] ¿Los párrafos son cortos, oxigenados y fáciles de leer para personas mayores?
-- [ ] ¿Están explícitamente separados los hechos verificados (`[F-XXXX]`) de las leyendas o hipótesis mediante `evidence_level` y `evidence_note`?
+- [ ] ¿Están explícitamente separados los hechos verificados de las leyendas o hipótesis mediante `evidence_level` y `evidence_note`, sin códigos `[F-XXXX]`, sin `## Cuestiones abiertas` ni checkboxes `- [ ]` visibles?
 - [ ] ¿Se han explicado con naturalidad las palabras locales (*corral*, *ostionera*, *escaramujo*, *jarife*, *asoleo*, *retama*)?
 - [ ] ¿Cuenta la página con sus coordenadas GPS (`latitude`, `longitude`, `location_name`) si corresponde a un lugar físico?
 - [ ] ¿Tiene asignadas su imagen de cabecera (`16:9`) y su imagen para redes sociales (`1200×630`)?

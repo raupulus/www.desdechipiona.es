@@ -215,12 +215,10 @@ class News extends Model
             return '';
         }
 
-        $text = (string) $raw;
-        if (trim($text) === '') {
+        $text = Page::sanitizeContentBody((string) $raw);
+        if ($text === '') {
             return '';
         }
-
-        $text = (string) preg_replace('/^\s*#\s+[^\r\n]+\R*/u', '', $text);
 
         if (preg_match('/<(p|div|section|article|h2|h3|ul|ol|table)\b/i', $text)) {
             $html = static::sanitizeHtmlString($text);
