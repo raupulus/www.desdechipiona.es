@@ -54,7 +54,7 @@ class ContentSuggestionSubmissionRequest extends FormRequest
     {
         $validator->after(function ($v): void {
             if (! $this->session()->has('public_social_identity') && ! auth()->check()) {
-                $v->errors()->add('auth', 'Para enviar una sugerencia o aportación debes identificarte primero con tu cuenta de Google o Facebook.');
+                $v->errors()->add('auth', 'Para enviar una sugerencia o aportación debes identificarte primero con tu cuenta de Google o Telegram.');
             }
         });
     }

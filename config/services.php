@@ -52,6 +52,11 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI'),
     ],
 
+    'telegram' => [
+        'bot_username' => env('TELEGRAM_BOT_USERNAME'),
+        'bot_token' => env('TELEGRAM_BOT_TOKEN'),
+    ],
+
     'raupulus_weather' => [
         'url' => env('RAUPULUS_WEATHER_API_URL', ''),
         'token' => env('RAUPULUS_WEATHER_API_TOKEN', env('AEMET_API_KEY')),

@@ -53,10 +53,13 @@ Route::post('/comments', [CommentController::class, 'store'])
     ->middleware('throttle:10,1')
     ->name('comments.store');
 
-// --- Identificación pública ligera con Facebook / Google (sin cuentas en plataforma) ---
+// --- Identificación pública ligera con Google / Telegram / Facebook (sin cuentas en plataforma) ---
 Route::post('/auth/social/disconnect', [SocialIdentityController::class, 'disconnect'])
     ->middleware('throttle:15,1')
     ->name('social.disconnect');
+Route::get('/auth/social/telegram/callback', [SocialIdentityController::class, 'telegramCallback'])
+    ->middleware('throttle:15,1')
+    ->name('social.telegram.callback');
 Route::get('/auth/social/{provider}/redirect', [SocialIdentityController::class, 'redirect'])
     ->middleware('throttle:15,1')
     ->name('social.redirect');

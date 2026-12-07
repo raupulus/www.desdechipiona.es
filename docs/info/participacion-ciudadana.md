@@ -1,9 +1,9 @@
 # Módulo de Participación Ciudadana y Refranero (`correction_requests`, `content_suggestions`, `proverbs`, `comments`)
 
-*Última actualización: 2026-11-07*
+*Última actualización: 2026-12-07*
 
 ## 1. Resumen del Módulo
-Gestiona la participación de los vecinos y lectores de **Desde Chipiona** sin cuentas ni contraseñas locales: propuestas de corrección sobre páginas y noticias, sugerencias extensas de nuevos contenidos, refranero popular y comentarios públicos, exigiendo en todos los formularios **identificación previa obligatoria en un clic mediante Google OAuth** (`session('public_social_identity')`), moderación previa y protección Cloudflare Turnstile contra el spam.
+Gestiona la participación de los vecinos y lectores de **Desde Chipiona** sin cuentas ni contraseñas locales: propuestas de corrección sobre páginas y noticias, sugerencias extensas de nuevos contenidos, refranero popular y comentarios públicos, exigiendo en todos los formularios **identificación previa obligatoria en un clic mediante Google OAuth o Telegram Login Widget** (`session('public_social_identity')`), moderación previa y protección Cloudflare Turnstile contra el spam.
 
 ## 2. Archivos Principales Involucrados
 
@@ -31,7 +31,7 @@ Gestiona la participación de los vecinos y lectores de **Desde Chipiona** sin c
 - `GET /suggestions` (`suggestions.create`), `POST /suggestions` (`suggestions.store`)
 - `POST /corrections` (`corrections.store`)
 - `POST /comments` (`comments.store`)
-- `GET /auth/social/{provider}/redirect` (`social.redirect`), `GET /auth/social/{provider}/callback` (`social.callback`), `GET /auth/social/disconnect` (`social.disconnect`)
+- `GET /auth/social/telegram/callback` (`social.telegram.callback`), `GET /auth/social/{provider}/redirect` (`social.redirect`), `GET /auth/social/{provider}/callback` (`social.callback`), `POST /auth/social/disconnect` (`social.disconnect`)
 
 ## 6. Configuración en Filament (`/admin`)
 - Grupo de navegación `__('filament.nav_participation')` con contadores de elementos pendientes y acciones de un clic para marcar `Aprobado`, `Rechazado` o `En espera`.

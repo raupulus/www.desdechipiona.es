@@ -50,7 +50,7 @@ class CorrectionSubmissionRequest extends FormRequest
     {
         $validator->after(function ($v): void {
             if (! $this->session()->has('public_social_identity') && ! auth()->check()) {
-                $v->errors()->add('auth', 'Para proponer una corrección debes identificarte primero con tu cuenta de Google o Facebook.');
+                $v->errors()->add('auth', 'Para proponer una corrección debes identificarte primero con tu cuenta de Google o Telegram.');
             }
         });
     }

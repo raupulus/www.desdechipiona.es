@@ -18,8 +18,14 @@ use Throwable;
  */
 class SocialIdentityController extends Controller
 {
-    /** @var array<int, string> Proveedores OAuth soportados */
+    /** @var array<int, string> Proveedores OAuth soportados vía Socialite */
     private const ALLOWED_PROVIDERS = ['facebook', 'google'];
+
+    /** @var array<int, string> Campos oficiales firmados por Telegram Login Widget */
+    private const TELEGRAM_SIGNED_FIELDS = ['auth_date', 'first_name', 'id', 'last_name', 'photo_url', 'username'];
+
+    /** @var int Vigencia máxima en segundos de una firma de Telegram Login Widget (24 horas) */
+    private const TELEGRAM_AUTH_MAX_AGE = 86400;
 
     /**
      * Redirige al visitante al proveedor OAuth (Facebook o Google).
@@ -93,6 +99,128 @@ class SocialIdentityController extends Controller
         }
 
         return redirect()->to($this->safeIntendedUrl($request));
+    }
+
+    /**
+     * Verifica la firma HMAC-SHA256 oficial de Telegram Login Widget y guarda
+     * la identidad pública ligera en sesión (`public_social_identity`).
+     */
+    public function telegramCallback(Request $request): RedirectResponse
+    {
+        $returnUrl = $this->sanitizeReturnUrl(
+            $request,
+            (string) ($request->query('return') ?: url()->previous(route('home')))
+        );
+
+        $botToken = (string) config('services.telegram.bot_token', '');
+        if ($botToken === '') {
+            if (! app()->environment(['local', 'testing'])) {
+                abort(503, 'El servicio de identificación con Telegram no está configurado.');
+            }
+
+            $request->session()->put('public_social_identity', [
+                'provider' => 'telegram',
+                'id' => 'local-telegram-visitor',
+                'name' => 'Vecino de Chipiona (Telegram)',
+                'email' => null,
+                'avatar' => null,
+            ]);
+
+            return redirect()->to($returnUrl);
+        }
+
+        $receivedHash = strtolower((string) $request->query('hash', ''));
+        $telegramId = (string) $request->query('id', '');
+        $authDateRaw = (string) $request->query('auth_date', '');
+
+        if (
+            ! preg_match('/^[a-f0-9]{64}$/', $receivedHash)
+            || ! ctype_digit($telegramId)
+            || ! ctype_digit($authDateRaw)
+        ) {
+            Log::warning('Fallo en autenticación social con Telegram: parámetros incompletos o con formato inválido.');
+
+            return redirect()
+                ->to($returnUrl)
+                ->with('error', 'No se pudo completar la identificación con Telegram.');
+        }
+
+        $authDate = (int) $authDateRaw;
+        if (abs(time() - $authDate) > self::TELEGRAM_AUTH_MAX_AGE) {
+            Log::warning('Fallo en autenticación social con Telegram: firma caducada.', [
+                'auth_date' => $authDate,
+            ]);
+
+            return redirect()
+                ->to($returnUrl)
+                ->with('error', 'La verificación de Telegram ha caducado. Inténtalo de nuevo.');
+        }
+
+        $signedData = [];
+        foreach (self::TELEGRAM_SIGNED_FIELDS as $field) {
+            $value = $request->query($field);
+            if ($value !== null && $value !== '') {
+                $signedData[$field] = (string) $value;
+            }
+        }
+        ksort($signedData);
+
+        $dataCheckParts = [];
+        foreach ($signedData as $key => $value) {
+            $dataCheckParts[] = $key.'='.$value;
+        }
+        $dataCheckString = implode("\n", $dataCheckParts);
+
+        $secretKey = hash('sha256', $botToken, true);
+        $expectedHash = hash_hmac('sha256', $dataCheckString, $secretKey);
+
+        if (! hash_equals($expectedHash, $receivedHash)) {
+            Log::warning('Fallo en autenticación social con Telegram: firma HMAC inválida.');
+
+            return redirect()
+                ->to($returnUrl)
+                ->with('error', 'No se pudo verificar la firma de Telegram.');
+        }
+
+        $fullName = trim(($signedData['first_name'] ?? '').' '.($signedData['last_name'] ?? ''));
+        $username = isset($signedData['username']) ? '@'.ltrim($signedData['username'], '@') : '';
+        $displayName = $fullName !== '' ? $fullName : ($username !== '' ? $username : 'Vecino de Chipiona');
+
+        $rawAvatar = $signedData['photo_url'] ?? null;
+        $safeAvatar = is_string($rawAvatar) && str_starts_with($rawAvatar, 'https://')
+            ? Str::limit($rawAvatar, 512, '')
+            : null;
+
+        $request->session()->put('public_social_identity', [
+            'provider' => 'telegram',
+            'id' => Str::limit($telegramId, 191, ''),
+            'name' => Str::limit($displayName, 150, ''),
+            'email' => null,
+            'avatar' => $safeAvatar,
+        ]);
+
+        return redirect()->to($returnUrl);
+    }
+
+    /**
+     * Valida que una URL de retorno pertenezca al mismo dominio para prevenir Open Redirect.
+     */
+    private function sanitizeReturnUrl(Request $request, string $url): string
+    {
+        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+        $urlHost = parse_url($url, PHP_URL_HOST);
+        $urlScheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+
+        if (
+            $url === ''
+            || str_starts_with($url, '//')
+            || ($urlScheme !== '' && ! in_array($urlScheme, ['http', 'https'], true))
+            || (! empty($urlHost) && $urlHost !== $appHost && $urlHost !== $request->getHost())
+        ) {
+            return route('home');
+        }
+
+        return $url;
     }
 
     /**
