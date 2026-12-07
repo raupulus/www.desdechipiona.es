@@ -97,6 +97,10 @@ replace_or_add_var_in_file "${WORKSCRIPT}/.env" "FACEBOOK_CLIENT_ID" "${FACEBOOK
 replace_or_add_var_in_file "${WORKSCRIPT}/.env" "FACEBOOK_CLIENT_SECRET" "${FACEBOOK_CLIENT_SECRET:-}"
 replace_or_add_var_in_file "${WORKSCRIPT}/.env" "FACEBOOK_REDIRECT_URI" "${FACEBOOK_REDIRECT_URI:-https://desdechipiona.es/auth/social/facebook/callback}"
 
+## Telegram Login Widget
+replace_or_add_var_in_file "${WORKSCRIPT}/.env" "TELEGRAM_BOT_USERNAME" "${TELEGRAM_BOT_USERNAME:-}"
+replace_or_add_var_in_file "${WORKSCRIPT}/.env" "TELEGRAM_BOT_TOKEN" "${TELEGRAM_BOT_TOKEN:-}"
+
 ## API Meteorológica Oficial y Mareas de Chipiona (API V2)
 replace_or_add_var_in_file "${WORKSCRIPT}/.env" "RAUPULUS_WEATHER_API_URL" "${RAUPULUS_WEATHER_API_URL:-https://api.raupulus.dev/api/v2/weather-station-official/cities/chipiona}"
 replace_or_add_var_in_file "${WORKSCRIPT}/.env" "RAUPULUS_WEATHER_API_TOKEN" "${RAUPULUS_WEATHER_API_TOKEN:-}"
