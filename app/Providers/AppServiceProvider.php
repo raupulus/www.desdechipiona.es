@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\ApiToken;
 use App\Models\Category;
 use App\Models\Comment;
 use App\Models\ContentSuggestion;
@@ -16,6 +17,7 @@ use App\Models\SentEmail;
 use App\Models\Setting;
 use App\Models\Slide;
 use App\Models\User;
+use App\Policies\ApiTokenPolicy;
 use App\Policies\CategoryPolicy;
 use App\Policies\CommentPolicy;
 use App\Policies\ContentSuggestionPolicy;
@@ -32,8 +34,11 @@ use App\Policies\SlidePolicy;
 use App\Policies\UserPolicy;
 use App\Services\SeoService;
 use App\Services\SettingService;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Spatie\Translatable\Translatable;
 
@@ -78,5 +83,38 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(ContentSuggestion::class, ContentSuggestionPolicy::class);
         Gate::policy(Proverb::class, ProverbPolicy::class);
         Gate::policy(OfficialPhone::class, OfficialPhonePolicy::class);
+        Gate::policy(ApiToken::class, ApiTokenPolicy::class);
+
+        $this->configureContentIngestionRateLimiters();
+    }
+
+    /**
+     * Configura los limitadores de velocidad por token para la API de ingesta de contenidos.
+     */
+    private function configureContentIngestionRateLimiters(): void
+    {
+        RateLimiter::for('content-ingestion', function (Request $request): Limit {
+            if ($this->app->environment('testing')) {
+                return Limit::none();
+            }
+
+            $key = $request->user()?->currentAccessToken()?->id
+                ? 'token:'.$request->user()->currentAccessToken()->id
+                : 'ip:'.$request->ip();
+
+            return Limit::perMinute(max(1, (int) config('content_ingestion.rate_limit', 60)))->by($key);
+        });
+
+        RateLimiter::for('content-ingestion-media', function (Request $request): Limit {
+            if ($this->app->environment('testing')) {
+                return Limit::none();
+            }
+
+            $key = $request->user()?->currentAccessToken()?->id
+                ? 'token:'.$request->user()->currentAccessToken()->id
+                : 'ip:'.$request->ip();
+
+            return Limit::perMinute(max(1, (int) config('content_ingestion.media_rate_limit', 30)))->by($key);
+        });
     }
 }

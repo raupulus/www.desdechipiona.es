@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\TokenCreateRequest;
 use App\Http\Resources\TokenResource;
+use App\Support\Auth\TokenAbilities;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -52,8 +53,8 @@ class TokenController extends Controller
             ], 422);
         }
 
-        // Crear el token y obtener el valor en texto plano (solo visible en este momento)
-        $token = $request->user()->createToken($request->name);
+        // Crear el token con alcance de sesión (aislado de content:write) y devolverlo en texto plano
+        $token = $request->user()->createToken($request->name, TokenAbilities::forSession());
 
         return response()->json([
             'message' => __('messages.api_token_created'),

@@ -11,6 +11,7 @@ use App\Http\Resources\UserResource;
 use App\Mail\WelcomeMail;
 use App\Models\User;
 use App\Services\EmailService;
+use App\Support\Auth\TokenAbilities;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,8 +49,8 @@ class AuthController extends Controller
                 'password' => $request->password,
             ]);
 
-            // Generar token de acceso personal para el nuevo usuario
-            $token = $user->createToken('api-token')->plainTextToken;
+            // Generar token de acceso personal con alcance de sesión (nunca content:write ni *)
+            $token = $user->createToken('api-token', TokenAbilities::forSession())->plainTextToken;
 
             return [$user, $token];
         });
@@ -95,7 +96,7 @@ class AuthController extends Controller
         return response()->json([
             'message' => __('messages.api_logged_in'),
             'user' => new UserResource($user),
-            'token' => $user->createToken('api-token')->plainTextToken,
+            'token' => $user->createToken('api-token', TokenAbilities::forSession())->plainTextToken,
         ]);
     }
 

@@ -1,6 +1,6 @@
 # AGENTS.md — Guía completa del proyecto para agentes de IA
 
-*Última actualización: 2026-11-21*
+*Última actualización: 2026-12-27*
 
 Este archivo proporciona el contexto y las directrices obligatorias del proyecto para que los agentes de IA
 puedan trabajar de forma autónoma, consistente y precisa. Léelo completamente antes de realizar cualquier modificación.
@@ -167,6 +167,7 @@ Consulte la especificación detallada en [commands.md](docs/info/commands.md).
 | `php artisan chipiona:sanitize-content {--dry-run}` | Saneamiento de páginas en base de datos: elimina indicios de archivo, notas de investigación y enlaces rotos |
 | `php artisan sitemap:generate` | Generación de `public/sitemap.xml` con alternates hreflang para todas las rutas públicas |
 | `php artisan manual:generate-pdf` | Compilación de los manuales Markdown a PDFs corporativos |
+| `php artisan api:token:create {email} {name} {--abilities=content:write} {--expires-days=}` | Emisión segura de tokens Sanctum administrativos (`content:write`) para la API de ingesta |
 
 ---
 
@@ -232,6 +233,8 @@ La documentación de cada módulo se encuentra en `docs/info/`. **Es obligatorio
 | [panel-admin.md](docs/info/panel-admin.md) | Panel de administración Filament |
 | [panel-usuario.md](docs/info/panel-usuario.md) | Panel de usuario con perfil y tokens API |
 | [api-rest.md](docs/info/api-rest.md) | Endpoints públicos y autenticados de la API v1 |
+| [content-ingestion.md](docs/info/content-ingestion.md) | API administrativa de ingesta de contenidos (`/api/v1/content/*`), medios WebP y tokens `content:write` |
+| [content-ingestion-agent-contract.md](docs/info/content-ingestion-agent-contract.md) | Contrato copy-paste para clientes y agentes IA consumidores de la API de ingesta |
 | [frontend.md](docs/info/frontend.md) | Vistas Blade, layout, componentes y páginas |
 | [traits.md](docs/info/traits.md) | HasSlug, HasStatus, HasSeo, BelongsToUser |
 | [enums.md](docs/info/enums.md) | Role, ContentStatus, EmailStatus |
@@ -253,12 +256,12 @@ www.desdechipiona.es/
 ├── AGENTS.md                     # Directrices maestras del proyecto
 ├── README.md                     # Documentación de instalación y despliegue
 ├── app/
-│   ├── Console/Commands/         # ProjectInstall, ProjectClear, ProjectDummy, ImportChipionaCorpus, SanitizeContentCommand, GenerateSitemap, GenerateManualPdf
+│   ├── Console/Commands/         # ProjectInstall, ProjectClear, ProjectDummy, CreateApiTokenCommand, ImportChipionaCorpus, SanitizeContentCommand, GenerateSitemap, GenerateManualPdf
 │   ├── Enums/                    # Role, ContentStatus, EmailStatus, ContentGroup, HistoricalEra, EvidenceLevel, SuggestionStatus
 │   ├── Filament/
 │   │   ├── Admin/                # Panel Admin (/admin): Resources, Pages, Widgets
 │   │   │   ├── Pages/            # ClearCache, RegenerateSitemap, ViewLogs
-│   │   │   ├── Resources/        # User, Post, Page, News, Category, Slide, Section, OfficialPhone, Proverb, ContentSuggestion, CorrectionRequest, Comment, Setting, SentEmail
+│   │   │   ├── Resources/        # User, ApiToken, Post, Page, News, Category, Slide, Section, OfficialPhone, Proverb, ContentSuggestion, CorrectionRequest, Comment, Setting, SentEmail
 │   │   │   └── Widgets/          # StatsOverviewWidget, PostsChartWidget, LatestEmailsWidget, LogDownloadWidget
 │   │   ├── Auth/                 # Login personalizado de Filament con Turnstile/reCAPTCHA
 │   │   ├── Components/           # ImageCropField (helper de imágenes con croppers estándar)
@@ -270,7 +273,7 @@ www.desdechipiona.es/
 │   │   ├── Requests/             # FormRequests (ContactRequest, LoginRequest, Api/V1/Auth/*)
 │   │   └── Resources/            # JsonResources API v1 (PostResource, PageResource, CategoryResource, UserResource)
 │   ├── Mail/                     # ContactMail, WelcomeMail, GenericMail
-│   ├── Models/                   # User, Post, Page, News, Category, Slide, Section, OfficialPhone, Proverb, ContentSuggestion, CorrectionRequest, Comment, Setting, SentEmail
+│   ├── Models/                   # User, ApiToken, Post, Page, News, Category, Slide, Section, OfficialPhone, Proverb, ContentSuggestion, CorrectionRequest, Comment, Setting, SentEmail
 │   ├── Policies/                 # Políticas de autorización por modelo
 │   ├── Providers/
 │   │   └── Filament/             # AdminPanelProvider (/admin)
@@ -356,6 +359,7 @@ www.desdechipiona.es/
 - `POST /admin/logout` (`filament.admin.auth.logout`): Cierre de sesión de administración.
 - CRUDs de Administración:
   - `/admin/users`: Listado, creación y edición de usuarios.
+  - `/admin/api-tokens`: Emisión y revocación de tokens Sanctum administrativos (`content:write`).
   - `/admin/posts`: Gestión de artículos de blog y traducciones.
   - `/admin/pages`: Gestión de páginas enciclopédicas, épocas, fuentes y metadatos SEO.
   - `/admin/news`: Gestión de noticias y hallazgos documentales de Chipiona.
@@ -395,5 +399,14 @@ www.desdechipiona.es/
   - `GET    /api/v1/user/tokens` (`api.v1.tokens.index`): Listado de tokens propios.
   - `POST   /api/v1/user/tokens` (`api.v1.tokens.store`): Generación de nuevo token API.
   - `DELETE /api/v1/user/tokens/{tokenId}` (`api.v1.tokens.destroy`): Eliminación de token.
+- **Ingesta Administrativa (Bearer token `content:write` + Admin/SuperAdmin activo)**:
+  - `GET    /api/v1/content/collections` (`api.v1.content.collections`): Descubrimiento de colecciones (`pages`, `news`, `posts`, `proverbs`), alias, locales y enums.
+  - `POST   /api/v1/content/media` (`api.v1.content.media.store`): Subida de imágenes con conversión obligatoria a `.webp` sin EXIF.
+  - `DELETE /api/v1/content/media` (`api.v1.content.media.destroy`): Eliminación controlada de imágenes `.webp`.
+  - `GET    /api/v1/content/{collection}` (`api.v1.content.index`): Listado paginado (incluidos borradores e inactivas).
+  - `POST   /api/v1/content/{collection}` (`api.v1.content.store`): Creación de entrada (`201` + `Location` o `409` duplicado).
+  - `GET    /api/v1/content/{collection}/{identifier}` (`api.v1.content.show`): Detalle completo (`slug` o `id` en refranes).
+  - `PUT/PATCH /api/v1/content/{collection}/{identifier}` (`api.v1.content.update` / `.patch`): Actualización completa o parcial bilingüe.
+  - `DELETE /api/v1/content/{collection}/{identifier}` (`api.v1.content.destroy`): Eliminación (`204`, solo `superadmin`).
 - **Documentación API**:
   - `GET  /docs`: Documentación interactiva de la API (Scribe).

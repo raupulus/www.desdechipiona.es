@@ -1,6 +1,6 @@
 # Módulo: Comandos Artisan
 
-*Última actualización: 2026-12-01*
+*Última actualización: 2026-12-27*
 
 > Catálogo y especificación técnica exhaustiva de los comandos Artisan personalizados de la plataforma.
 
@@ -8,7 +8,7 @@
 
 ## Resumen
 
-La plataforma incluye 7 comandos Artisan personalizados en `app/Console/Commands/` para automatizar la instalación inicial, la limpieza profunda y rotación segura de claves, la carga de datos corporativos de muestra, la importación del corpus privado de investigación de Chipiona, el saneamiento de contenidos e indicios internos, la generación del sitemap XML y la compilación de los manuales de usuario en PDF.
+La plataforma incluye 8 comandos Artisan personalizados en `app/Console/Commands/` para automatizar la instalación inicial, la limpieza profunda y rotación segura de claves, la carga de datos corporativos de muestra, la emisión segura de tokens administrativos de API, la importación del corpus privado de investigación de Chipiona, el saneamiento de contenidos e indicios internos, la generación del sitemap XML y la compilación de los manuales de usuario en PDF.
 
 | Comando | Firma | Archivo | Propósito |
 |---------|-------|---------|-----------|
@@ -19,6 +19,7 @@ La plataforma incluye 7 comandos Artisan personalizados en `app/Console/Commands
 | **chipiona:sanitize-content** | `chipiona:sanitize-content {--dry-run}` | `app/Console/Commands/SanitizeContentCommand.php` | Sanea páginas y noticias en base de datos eliminando notas de investigación, códigos `[F-XXXX]`, cuestiones abiertas y enlaces rotos |
 | **sitemap:generate** | `sitemap:generate` | `app/Console/Commands/GenerateSitemap.php` | Generación de `public/sitemap.xml` con alternates `hreflang` para todas las rutas públicas |
 | **manual:generate-pdf** | `manual:generate-pdf` | `app/Console/Commands/GenerateManualPdf.php` | Compilación de los manuales Markdown (`docs/manual/`) a PDFs corporativos con DomPDF |
+| **api:token:create** | `api:token:create {email} {name} {--abilities=content:write} {--expires-days=}` | `app/Console/Commands/CreateApiTokenCommand.php` | Emisión segura de tokens Sanctum administrativos (`content:write`) para la API de ingesta |
 
 ---
 
@@ -173,4 +174,20 @@ php artisan chipiona:sanitize-content --dry-run
 
 # Ejecución real en desarrollo o producción:
 php artisan chipiona:sanitize-content
+```
+
+---
+
+## 8. `php artisan api:token:create`
+
+**Archivo**: `app/Console/Commands/CreateApiTokenCommand.php`
+
+Emite un token Sanctum administrativo aislado con la ability `content:write` para operar la API de ingesta (`/api/v1/content/*`). Exige cuenta activa, no eliminada y rol `admin` o `superadmin`; rechaza `*`, `session` y cualquier alcance fuera del catálogo administrativo.
+
+```bash
+# Emitir un token sin caducidad:
+php artisan api:token:create admin@desdechipiona.es "agente-editorial"
+
+# Emitir un token con caducidad de 90 días:
+php artisan api:token:create admin@desdechipiona.es "agente-editorial" --abilities=content:write --expires-days=90
 ```

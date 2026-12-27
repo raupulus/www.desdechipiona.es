@@ -1,6 +1,6 @@
 # Módulo: API REST
 
-*Última actualización: 2026-08-26*
+*Última actualización: 2026-12-27*
 
 > API RESTful versionada en `/api/v1` con endpoints públicos para contenido, autenticación vía Sanctum, gestión de tokens y documentación automática con Scribe.
 
@@ -38,7 +38,9 @@ La API REST permite a aplicaciones externas acceder al contenido (posts, página
 | Post Controller | `app/Http/Controllers/Api/V1/PostApiController.php` |
 | Page Controller | `app/Http/Controllers/Api/V1/PageApiController.php` |
 | Category Controller | `app/Http/Controllers/Api/V1/CategoryApiController.php` |
-| FormRequests | `app/Http/Requests/Api/V1/Auth/` |
+| Content Ingestion Controller | `app/Http/Controllers/Api/V1/ContentIngestionApiController.php` |
+| Content Media Controller | `app/Http/Controllers/Api/V1/ContentMediaApiController.php` |
+| FormRequests | `app/Http/Requests/Api/V1/Auth/`, `app/Http/Requests/Api/V1/Content/` |
 | Config Scribe | `config/scribe.php` |
 
 ---
@@ -74,6 +76,21 @@ La API REST permite a aplicaciones externas acceder al contenido (posts, página
 | GET | `/api/v1/user/tokens` | `api.v1.tokens.index` | Listar tokens propios |
 | POST | `/api/v1/user/tokens` | `api.v1.tokens.store` | Crear nuevo token |
 | DELETE | `/api/v1/user/tokens/{id}` | `api.v1.tokens.destroy` | Eliminar token |
+
+### Ingesta administrativa de contenidos (Bearer token `content:write` + Admin/SuperAdmin activo)
+
+Ver documentación completa en [content-ingestion.md](content-ingestion.md) y contrato copy-paste para agentes en [content-ingestion-agent-contract.md](content-ingestion-agent-contract.md).
+
+| Método | URI | Nombre | Descripción |
+|--------|-----|--------|-------------|
+| GET | `/api/v1/content/collections` | `api.v1.content.collections` | Descubrir colecciones (`pages`, `news`, `posts`, `proverbs`), alias, locales y enums |
+| POST | `/api/v1/content/media` | `api.v1.content.media.store` | Subir imagen (convertida automáticamente a `.webp` sin EXIF) |
+| DELETE | `/api/v1/content/media` | `api.v1.content.media.destroy` | Eliminar imagen `.webp` subida |
+| GET | `/api/v1/content/{collection}` | `api.v1.content.index` | Listado paginado (incluye borradores e inactivas) |
+| POST | `/api/v1/content/{collection}` | `api.v1.content.store` | Crear nueva entrada (`201` + `Location` o `409` duplicado) |
+| GET | `/api/v1/content/{collection}/{identifier}` | `api.v1.content.show` | Detalle completo por `slug` (o `id` en `proverbs`) |
+| PUT/PATCH | `/api/v1/content/{collection}/{identifier}` | `api.v1.content.update` / `.patch` | Actualizar entrada (completa o parcial sin pisar traducciones) |
+| DELETE | `/api/v1/content/{collection}/{identifier}` | `api.v1.content.destroy` | Eliminar entrada (`204`, solo `superadmin`) |
 
 ---
 

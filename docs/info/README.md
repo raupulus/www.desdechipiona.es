@@ -1,6 +1,6 @@
 # Documentación técnica de módulos
 
-*Última actualización: 2026-11-07*
+*Última actualización: 2026-12-27*
 
 Este directorio contiene la documentación técnica viva y detallada de cada módulo implementado en la plataforma. Cada archivo describe el objetivo, la arquitectura, los archivos involucrados, los campos, las relaciones, qué es editable desde el panel y el comportamiento de un módulo concreto.
 
@@ -50,6 +50,8 @@ Este directorio contiene la documentación técnica viva y detallada de cada mó
 | [Panel Admin Filament](panel-admin.md) | `panel-admin.md` | Panel de administración con todos los Resources |
 | [Panel Usuario Filament](panel-usuario.md) | `panel-usuario.md` | Panel desactivado y unificado en /admin |
 | [API REST](api-rest.md) | `api-rest.md` | Endpoints públicos y autenticados de la API v1 |
+| [Ingesta de Contenidos (API v1)](content-ingestion.md) | `content-ingestion.md` | API administrativa de subida de entradas (`pages`, `news`, `posts`, `proverbs`), medios WebP y tokens `content:write` |
+| [Contrato Agentes IA (Ingesta)](content-ingestion-agent-contract.md) | `content-ingestion-agent-contract.md` | Contrato copy-paste para clientes externos y agentes de IA |
 | [Integración de APIs](apis/README.md) | `apis/README.md` | Arquitectura de consumo de APIs externas |
 | [Frontend público](frontend.md) | `frontend.md` | Vistas Blade, layout, componentes y páginas públicas |
 | [Traits](traits.md) | `traits.md` | Traits reutilizables: HasSlug, HasStatus, HasSeo, BelongsToUser |

@@ -2,10 +2,13 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CategoryApiController;
+use App\Http\Controllers\Api\V1\ContentIngestionApiController;
+use App\Http\Controllers\Api\V1\ContentMediaApiController;
 use App\Http\Controllers\Api\V1\PageApiController;
 use App\Http\Controllers\Api\V1\PostApiController;
 use App\Http\Controllers\Api\V1\TokenController;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Support\Auth\TokenAbilities;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -48,5 +51,57 @@ Route::prefix('v1')->group(function () {
         Route::get('/', [TokenController::class, 'index'])->name('api.v1.tokens.index');
         Route::post('/', [TokenController::class, 'store'])->name('api.v1.tokens.store');
         Route::delete('/{tokenId}', [TokenController::class, 'destroy'])->name('api.v1.tokens.destroy');
+    });
+
+    // --- Ingesta y sincronización administrativa de contenidos (`/api/v1/content/*`) ---
+    Route::middleware([
+        'auth:sanctum',
+        'ability:'.TokenAbilities::CONTENT_WRITE,
+        'admin.active',
+        'throttle:content-ingestion',
+    ])->prefix('content')->group(function () {
+        Route::get('/collections', [ContentIngestionApiController::class, 'collections'])
+            ->name('api.v1.content.collections');
+
+        // Subida y eliminación de imágenes WebP
+        Route::post('/media', [ContentMediaApiController::class, 'store'])
+            ->middleware('throttle:content-ingestion-media')
+            ->name('api.v1.content.media.store');
+
+        Route::delete('/media', [ContentMediaApiController::class, 'destroy'])
+            ->middleware('throttle:content-ingestion-media')
+            ->name('api.v1.content.media.destroy');
+
+        // CRUD por colección (`pages`, `news`, `posts`, `proverbs` y alias)
+        $collectionRegex = '^(?!collections$|media$)[a-z0-9_-]+$';
+        $identifierRegex = '[a-z0-9-]+';
+
+        Route::get('/{collection}', [ContentIngestionApiController::class, 'index'])
+            ->where('collection', $collectionRegex)
+            ->name('api.v1.content.index');
+
+        Route::post('/{collection}', [ContentIngestionApiController::class, 'store'])
+            ->where('collection', $collectionRegex)
+            ->name('api.v1.content.store');
+
+        Route::get('/{collection}/{identifier}', [ContentIngestionApiController::class, 'show'])
+            ->where('collection', $collectionRegex)
+            ->where('identifier', $identifierRegex)
+            ->name('api.v1.content.show');
+
+        Route::put('/{collection}/{identifier}', [ContentIngestionApiController::class, 'update'])
+            ->where('collection', $collectionRegex)
+            ->where('identifier', $identifierRegex)
+            ->name('api.v1.content.update');
+
+        Route::patch('/{collection}/{identifier}', [ContentIngestionApiController::class, 'update'])
+            ->where('collection', $collectionRegex)
+            ->where('identifier', $identifierRegex)
+            ->name('api.v1.content.patch');
+
+        Route::delete('/{collection}/{identifier}', [ContentIngestionApiController::class, 'destroy'])
+            ->where('collection', $collectionRegex)
+            ->where('identifier', $identifierRegex)
+            ->name('api.v1.content.destroy');
     });
 });
