@@ -257,7 +257,7 @@ return [
     // API Tokens (Admin Panel)
     'api_token' => 'API Token',
     'api_token_new_section' => 'New administrative ingestion token',
-    'api_token_user_help' => 'Active administrators only. An Admin cannot issue tokens for a Super Administrator.',
+    'api_token_user_help' => 'Active administrators only. An Admin can only issue tokens for their own account.',
     'api_token_name_help' => 'Identify the client, script, or AI agent that will use this token.',
     'api_token_abilities' => 'Permissions (scopes)',
     'api_token_abilities_help' => 'Ingestion tokens never carry wildcard (*) or standard session permissions.',
@@ -274,6 +274,8 @@ return [
     'api_token_user_inactive' => 'The selected user is inactive or deleted.',
     'api_token_user_must_be_admin' => 'Ingestion tokens can only be issued for Administrator or Super Administrator accounts.',
     'api_token_superadmin_only' => 'Only a Super Administrator can issue tokens for a Super Administrator.',
+    'api_token_own_only' => 'Only a Super Administrator can issue tokens for other accounts; an Admin can only issue their own tokens.',
+    'api_token_expires_future' => 'The expiration date must be in the future.',
     'api_token_invalid_abilities' => 'The selected permissions are invalid for an administrative token.',
     'api_token_created_copy_now' => 'Token created — copy it now (it will not be shown again)',
     'api_token_created' => 'API token created successfully.',

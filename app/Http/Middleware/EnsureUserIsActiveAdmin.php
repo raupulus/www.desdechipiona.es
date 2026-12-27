@@ -32,7 +32,7 @@ class EnsureUserIsActiveAdmin
         }
 
         if (! $user->is_active || $user->trashed()) {
-            $user->currentAccessToken()?->delete();
+            TokenAbilities::currentToken($user)?->delete();
 
             return response()->json([
                 'success' => false,

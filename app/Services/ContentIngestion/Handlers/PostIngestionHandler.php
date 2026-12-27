@@ -117,8 +117,8 @@ class PostIngestionHandler extends AbstractTranslatableHandler
             $post->slug = (string) $validated['slug'];
             $post->user_id = $actor->id;
             $post->status = ContentStatus::from((string) ($validated['status'] ?? ContentStatus::Draft->value));
-            $post->is_active = array_key_exists('is_active', $rawInput) ? (bool) $validated['is_active'] : true;
-            $post->featured = array_key_exists('featured', $rawInput) ? (bool) $validated['featured'] : false;
+            $post->is_active = ($validated['is_active'] ?? null) !== null ? (bool) $validated['is_active'] : true;
+            $post->featured = ($validated['featured'] ?? null) !== null ? (bool) $validated['featured'] : false;
 
             $this->hydratePost($post, $validated, $rawInput, isPatch: false);
             $post->save();
@@ -140,14 +140,18 @@ class PostIngestionHandler extends AbstractTranslatableHandler
         $post = $record;
 
         return DB::transaction(function () use ($post, $validated, $rawInput, $isPatch): Post {
-            if (array_key_exists('status', $rawInput) && $validated['status'] !== null) {
+            if (array_key_exists('status', $rawInput) && ($validated['status'] ?? null) !== null) {
                 $post->status = ContentStatus::from((string) $validated['status']);
             }
-            if (array_key_exists('is_active', $rawInput) && $validated['is_active'] !== null) {
+            if (array_key_exists('is_active', $rawInput) && ($validated['is_active'] ?? null) !== null) {
                 $post->is_active = (bool) $validated['is_active'];
+            } elseif (! $isPatch) {
+                $post->is_active = true;
             }
-            if (array_key_exists('featured', $rawInput) && $validated['featured'] !== null) {
+            if (array_key_exists('featured', $rawInput) && ($validated['featured'] ?? null) !== null) {
                 $post->featured = (bool) $validated['featured'];
+            } elseif (! $isPatch) {
+                $post->featured = false;
             }
 
             $this->hydratePost($post, $validated, $rawInput, isPatch: $isPatch);
@@ -191,9 +195,9 @@ class PostIngestionHandler extends AbstractTranslatableHandler
             'is_active' => (bool) $post->is_active,
             'featured' => (bool) $post->featured,
             'public_url' => route('api.v1.posts.show', ['slug' => $post->slug]),
-            'published_at' => $post->published_at?->utc()->toISOString(),
-            'created_at' => $post->created_at?->utc()->toISOString(),
-            'updated_at' => $post->updated_at?->utc()->toISOString(),
+            'published_at' => $this->formatIsoUtc($post->published_at),
+            'created_at' => $this->formatIsoUtc($post->created_at),
+            'updated_at' => $this->formatIsoUtc($post->updated_at),
         ];
     }
 
@@ -232,9 +236,9 @@ class PostIngestionHandler extends AbstractTranslatableHandler
                 'description' => $post->getTranslations('seo_description'),
                 'keywords' => $post->getTranslations('seo_keywords'),
             ],
-            'published_at' => $post->published_at?->utc()->toISOString(),
-            'created_at' => $post->created_at?->utc()->toISOString(),
-            'updated_at' => $post->updated_at?->utc()->toISOString(),
+            'published_at' => $this->formatIsoUtc($post->published_at),
+            'created_at' => $this->formatIsoUtc($post->created_at),
+            'updated_at' => $this->formatIsoUtc($post->updated_at),
         ];
     }
 
@@ -247,13 +251,15 @@ class PostIngestionHandler extends AbstractTranslatableHandler
         $locale = $this->resolveLocale($validated);
 
         if (array_key_exists('title', $rawInput) && isset($validated['title'])) {
-            $post->setTranslations('title', $this->mergeTranslatableValue(
+            $titles = $this->mergeTranslatableValue(
                 existing: $post->getTranslations('title'),
                 incoming: $validated['title'],
                 locale: $locale,
                 isPatch: $isPatch,
                 transform: fn (string $v): ?string => $this->sanitizer->sanitizePlainEditorialText($v),
-            ));
+            );
+            $this->assertNonEmptyTranslations($titles, 'title', 'El título no puede quedar vacío tras el saneamiento.');
+            $post->replaceTranslations('title', $titles);
         }
 
         if (array_key_exists('excerpt', $rawInput) || array_key_exists('description', $rawInput)) {
@@ -264,9 +270,9 @@ class PostIngestionHandler extends AbstractTranslatableHandler
             if ($incomingExcerpt === null) {
                 $existing = $post->getTranslations('excerpt');
                 unset($existing[$locale]);
-                $post->setTranslations('excerpt', $isPatch ? $existing : []);
+                $post->replaceTranslations('excerpt', $isPatch ? $existing : []);
             } else {
-                $post->setTranslations('excerpt', $this->mergeTranslatableValue(
+                $post->replaceTranslations('excerpt', $this->mergeTranslatableValue(
                     existing: $post->getTranslations('excerpt'),
                     incoming: $incomingExcerpt,
                     locale: $locale,
@@ -274,26 +280,34 @@ class PostIngestionHandler extends AbstractTranslatableHandler
                     transform: fn (string $v): ?string => $this->sanitizer->sanitizePlainEditorialText($v),
                 ));
             }
+        } elseif (! $isPatch) {
+            $post->replaceTranslations('excerpt', []);
         }
 
         if (array_key_exists('content', $rawInput) && isset($validated['content'])) {
-            $post->setTranslations('content', $this->mergeTranslatableValue(
+            $contents = $this->mergeTranslatableValue(
                 existing: $post->getTranslations('content'),
                 incoming: $validated['content'],
                 locale: $locale,
                 isPatch: $isPatch,
                 transform: fn (string $v): string => $this->sanitizer->sanitizeBody($v, applyEditorialCleanup: true),
-            ));
+            );
+            $this->assertNonEmptyTranslations($contents, 'content', 'El contenido no puede quedar vacío tras el saneamiento.');
+            $post->replaceTranslations('content', $contents);
         }
 
         if (array_key_exists('image', $rawInput) || array_key_exists('cover_path', $rawInput)) {
             $post->image = array_key_exists('image', $rawInput)
                 ? ($validated['image'] ?? null)
                 : ($validated['cover_path'] ?? null);
+        } elseif (! $isPatch) {
+            $post->image = null;
         }
 
         if (array_key_exists('published_at', $rawInput)) {
-            $post->published_at = $this->parseUtcDate($validated['published_at'] ?? null);
+            $post->published_at = $this->parseAppDate($validated['published_at'] ?? null);
+        } elseif (! $isPatch) {
+            $post->published_at = null;
         }
 
         $this->applySeoFields($post, $validated, $rawInput, $locale, $isPatch);

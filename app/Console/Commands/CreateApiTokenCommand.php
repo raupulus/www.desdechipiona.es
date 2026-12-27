@@ -95,8 +95,8 @@ class CreateApiTokenCommand extends Command
         $expiresAt = null;
         if ($expiresDays !== null && $expiresDays !== '') {
             $rawDays = trim((string) $expiresDays);
-            if (! ctype_digit($rawDays) || (int) $rawDays < 1) {
-                $this->error('El parámetro --expires-days debe ser un entero positivo.');
+            if (! ctype_digit($rawDays) || (int) $rawDays < 1 || (int) $rawDays > 3650) {
+                $this->error('El parámetro --expires-days debe ser un entero entre 1 y 3650.');
 
                 return self::FAILURE;
             }

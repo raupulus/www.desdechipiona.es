@@ -75,9 +75,8 @@ class NewsIngestionHandler extends AbstractTranslatableHandler
     {
         $evidenceValues = array_map(static fn (EvidenceLevel $c): string => $c->value, EvidenceLevel::cases());
 
-        $specific = [
+        $specific = array_merge([
             'evidence_level' => ['nullable', 'string', Rule::in($evidenceValues)],
-            'source_references' => ['nullable', 'array', 'max:100'],
             'social_image' => ['nullable', 'string', 'max:500', new ValidPublicWebpPath],
             'youtube_url' => ['nullable', 'string', 'max:255', 'regex:'.YouTubeUrl::VALIDATION_REGEX],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
@@ -85,7 +84,7 @@ class NewsIngestionHandler extends AbstractTranslatableHandler
             'location_name' => ['nullable', 'string', 'max:255'],
             'related_pages' => ['nullable', 'array', 'max:30'],
             'related_pages.*' => ['string', 'max:255', Rule::exists('pages', 'slug')->whereNull('deleted_at')],
-        ];
+        ], $this->sourceReferenceValidationRules());
 
         $extraRules = [];
         foreach ($specific as $field => $rules) {
@@ -148,8 +147,8 @@ class NewsIngestionHandler extends AbstractTranslatableHandler
             $news->user_id = $actor->id;
             $news->status = ContentStatus::from((string) ($validated['status'] ?? ContentStatus::Draft->value));
             $news->evidence_level = EvidenceLevel::Documented;
-            $news->is_active = array_key_exists('is_active', $rawInput) ? (bool) $validated['is_active'] : true;
-            $news->featured = array_key_exists('featured', $rawInput) ? (bool) $validated['featured'] : false;
+            $news->is_active = ($validated['is_active'] ?? null) !== null ? (bool) $validated['is_active'] : true;
+            $news->featured = ($validated['featured'] ?? null) !== null ? (bool) $validated['featured'] : false;
 
             $this->hydrateNews($news, $validated, $rawInput, isPatch: false);
             $news->save();
@@ -171,14 +170,18 @@ class NewsIngestionHandler extends AbstractTranslatableHandler
         $news = $record;
 
         return DB::transaction(function () use ($news, $validated, $rawInput, $isPatch): News {
-            if (array_key_exists('status', $rawInput) && $validated['status'] !== null) {
+            if (array_key_exists('status', $rawInput) && ($validated['status'] ?? null) !== null) {
                 $news->status = ContentStatus::from((string) $validated['status']);
             }
-            if (array_key_exists('is_active', $rawInput) && $validated['is_active'] !== null) {
+            if (array_key_exists('is_active', $rawInput) && ($validated['is_active'] ?? null) !== null) {
                 $news->is_active = (bool) $validated['is_active'];
+            } elseif (! $isPatch) {
+                $news->is_active = true;
             }
-            if (array_key_exists('featured', $rawInput) && $validated['featured'] !== null) {
+            if (array_key_exists('featured', $rawInput) && ($validated['featured'] ?? null) !== null) {
                 $news->featured = (bool) $validated['featured'];
+            } elseif (! $isPatch) {
+                $news->featured = false;
             }
 
             $this->hydrateNews($news, $validated, $rawInput, isPatch: $isPatch);
@@ -223,9 +226,9 @@ class NewsIngestionHandler extends AbstractTranslatableHandler
             'is_active' => (bool) $news->is_active,
             'featured' => (bool) $news->featured,
             'public_url' => route('news.show', ['slug' => $news->slug]),
-            'published_at' => $news->published_at?->utc()->toISOString(),
-            'created_at' => $news->created_at?->utc()->toISOString(),
-            'updated_at' => $news->updated_at?->utc()->toISOString(),
+            'published_at' => $this->formatIsoUtc($news->published_at),
+            'created_at' => $this->formatIsoUtc($news->created_at),
+            'updated_at' => $this->formatIsoUtc($news->updated_at),
         ];
     }
 
@@ -274,9 +277,9 @@ class NewsIngestionHandler extends AbstractTranslatableHandler
                 'description' => $news->getTranslations('seo_description'),
                 'keywords' => $news->getTranslations('seo_keywords'),
             ],
-            'published_at' => $news->published_at?->utc()->toISOString(),
-            'created_at' => $news->created_at?->utc()->toISOString(),
-            'updated_at' => $news->updated_at?->utc()->toISOString(),
+            'published_at' => $this->formatIsoUtc($news->published_at),
+            'created_at' => $this->formatIsoUtc($news->created_at),
+            'updated_at' => $this->formatIsoUtc($news->updated_at),
         ];
     }
 
@@ -289,13 +292,15 @@ class NewsIngestionHandler extends AbstractTranslatableHandler
         $locale = $this->resolveLocale($validated);
 
         if (array_key_exists('title', $rawInput) && isset($validated['title'])) {
-            $news->setTranslations('title', $this->mergeTranslatableValue(
+            $titles = $this->mergeTranslatableValue(
                 existing: $news->getTranslations('title'),
                 incoming: $validated['title'],
                 locale: $locale,
                 isPatch: $isPatch,
                 transform: fn (string $v): ?string => $this->sanitizer->sanitizePlainEditorialText($v),
-            ));
+            );
+            $this->assertNonEmptyTranslations($titles, 'title', 'El título no puede quedar vacío tras el saneamiento.');
+            $news->replaceTranslations('title', $titles);
         }
 
         if (array_key_exists('excerpt', $rawInput) || array_key_exists('description', $rawInput)) {
@@ -306,9 +311,9 @@ class NewsIngestionHandler extends AbstractTranslatableHandler
             if ($incomingExcerpt === null) {
                 $existing = $news->getTranslations('excerpt');
                 unset($existing[$locale]);
-                $news->setTranslations('excerpt', $isPatch ? $existing : []);
+                $news->replaceTranslations('excerpt', $isPatch ? $existing : []);
             } else {
-                $news->setTranslations('excerpt', $this->mergeTranslatableValue(
+                $news->replaceTranslations('excerpt', $this->mergeTranslatableValue(
                     existing: $news->getTranslations('excerpt'),
                     incoming: $incomingExcerpt,
                     locale: $locale,
@@ -316,61 +321,84 @@ class NewsIngestionHandler extends AbstractTranslatableHandler
                     transform: fn (string $v): ?string => $this->sanitizer->sanitizePlainEditorialText($v),
                 ));
             }
+        } elseif (! $isPatch) {
+            $news->replaceTranslations('excerpt', []);
         }
 
         if (array_key_exists('content', $rawInput) && isset($validated['content'])) {
-            $news->setTranslations('content', $this->mergeTranslatableValue(
+            $contents = $this->mergeTranslatableValue(
                 existing: $news->getTranslations('content'),
                 incoming: $validated['content'],
                 locale: $locale,
                 isPatch: $isPatch,
                 transform: fn (string $v): string => $this->sanitizer->sanitizeBody($v, applyEditorialCleanup: true),
-            ));
+            );
+            $this->assertNonEmptyTranslations($contents, 'content', 'El contenido no puede quedar vacío tras el saneamiento.');
+            $news->replaceTranslations('content', $contents);
         }
 
         if (array_key_exists('image', $rawInput) || array_key_exists('cover_path', $rawInput)) {
             $news->image = array_key_exists('image', $rawInput)
                 ? ($validated['image'] ?? null)
                 : ($validated['cover_path'] ?? null);
+        } elseif (! $isPatch) {
+            $news->image = null;
         }
 
         [$hasSocial, $socialImage] = $this->extractField($validated, $rawInput, 'social_image');
         if ($hasSocial) {
             $news->social_image = is_string($socialImage) ? $socialImage : null;
+        } elseif (! $isPatch) {
+            $news->social_image = null;
         }
 
         [$hasYt, $ytUrl] = $this->extractField($validated, $rawInput, 'youtube_url');
         if ($hasYt) {
             $news->youtube_url = is_string($ytUrl) ? YouTubeUrl::normalize($ytUrl) : null;
+        } elseif (! $isPatch) {
+            $news->youtube_url = null;
         }
 
+        // Columna NOT NULL en PostgreSQL: nunca asignar null
         [$hasEvidenceLevel, $evidenceLevel] = $this->extractField($validated, $rawInput, 'evidence_level');
         if ($hasEvidenceLevel && is_string($evidenceLevel)) {
             $news->evidence_level = EvidenceLevel::from($evidenceLevel);
+        } elseif (! $isPatch) {
+            $news->evidence_level = EvidenceLevel::Documented;
         }
 
         [$hasRefs, $refs] = $this->extractField($validated, $rawInput, 'source_references');
         if ($hasRefs) {
             $news->source_references = $this->sanitizer->sanitizeSourceReferences(is_array($refs) ? $refs : null);
+        } elseif (! $isPatch) {
+            $news->source_references = null;
         }
 
         [$hasLat, $lat] = $this->extractField($validated, $rawInput, 'latitude');
         if ($hasLat) {
             $news->latitude = $lat !== null ? (float) $lat : null;
+        } elseif (! $isPatch) {
+            $news->latitude = null;
         }
 
         [$hasLng, $lng] = $this->extractField($validated, $rawInput, 'longitude');
         if ($hasLng) {
             $news->longitude = $lng !== null ? (float) $lng : null;
+        } elseif (! $isPatch) {
+            $news->longitude = null;
         }
 
         [$hasLoc, $loc] = $this->extractField($validated, $rawInput, 'location_name');
         if ($hasLoc) {
             $news->location_name = is_string($loc) ? $this->sanitizer->sanitizePlainEditorialText($loc) : null;
+        } elseif (! $isPatch) {
+            $news->location_name = null;
         }
 
         if (array_key_exists('published_at', $rawInput)) {
-            $news->published_at = $this->parseUtcDate($validated['published_at'] ?? null);
+            $news->published_at = $this->parseAppDate($validated['published_at'] ?? null);
+        } elseif (! $isPatch) {
+            $news->published_at = null;
         }
 
         $this->applySeoFields($news, $validated, $rawInput, $locale, $isPatch);

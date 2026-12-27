@@ -257,7 +257,7 @@ return [
     // Tokens de API (Panel Admin)
     'api_token' => 'Token de API',
     'api_token_new_section' => 'Nuevo token administrativo de ingesta',
-    'api_token_user_help' => 'Solo administradores activos. Un Admin no puede emitir tokens para un Super Administrador.',
+    'api_token_user_help' => 'Solo administradores activos. Un Admin únicamente puede emitir tokens para su propia cuenta.',
     'api_token_name_help' => 'Identifica el cliente, script o agente de IA que utilizará este token.',
     'api_token_abilities' => 'Permisos (scopes)',
     'api_token_abilities_help' => 'Los tokens de ingesta nunca llevan comodín (*) ni permisos de sesión estándar.',
@@ -274,6 +274,8 @@ return [
     'api_token_user_inactive' => 'El usuario seleccionado está inactivo o eliminado.',
     'api_token_user_must_be_admin' => 'Los tokens de ingesta solo pueden emitirse para cuentas Administrador o Super Administrador.',
     'api_token_superadmin_only' => 'Solo un Super Administrador puede emitir tokens para un Super Administrador.',
+    'api_token_own_only' => 'Solo un Super Administrador puede emitir tokens para otras cuentas; un Admin solo puede emitir sus propios tokens.',
+    'api_token_expires_future' => 'La fecha de expiración debe ser posterior al momento actual.',
     'api_token_invalid_abilities' => 'Los permisos seleccionados no son válidos para un token administrativo.',
     'api_token_created_copy_now' => 'Token creado — cópialo ahora (no volverá a mostrarse)',
     'api_token_created' => 'Token de API creado correctamente.',

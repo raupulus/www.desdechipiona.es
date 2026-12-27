@@ -55,6 +55,7 @@ Route::prefix('v1')->group(function () {
 
     // --- Ingesta y sincronización administrativa de contenidos (`/api/v1/content/*`) ---
     Route::middleware([
+        'throttle.content.ip',
         'auth:sanctum',
         'ability:'.TokenAbilities::CONTENT_WRITE,
         'admin.active',

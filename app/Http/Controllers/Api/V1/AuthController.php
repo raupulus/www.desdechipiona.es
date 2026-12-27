@@ -110,8 +110,8 @@ class AuthController extends Controller
      */
     public function logout(Request $request): JsonResponse
     {
-        // Revocar únicamente el token actual (no todos los tokens del usuario)
-        $request->user()->currentAccessToken()?->delete();
+        // Revocar únicamente el token actual persistido (seguro ante TransientToken)
+        TokenAbilities::currentToken($request->user())?->delete();
 
         return response()->json(['message' => __('messages.api_logged_out')]);
     }

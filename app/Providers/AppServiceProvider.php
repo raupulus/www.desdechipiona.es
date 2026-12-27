@@ -34,6 +34,7 @@ use App\Policies\SlidePolicy;
 use App\Policies\UserPolicy;
 use App\Services\SeoService;
 use App\Services\SettingService;
+use App\Support\Auth\TokenAbilities;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -89,18 +90,27 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Configura los limitadores de velocidad por token para la API de ingesta de contenidos.
+     * Configura los limitadores de velocidad por IP (pre-autenticación) y por token Sanctum
+     * para la API de ingesta de contenidos.
      */
     private function configureContentIngestionRateLimiters(): void
     {
+        RateLimiter::for('content-ingestion-ip', function (Request $request): Limit {
+            if ($this->app->environment('testing')) {
+                return Limit::none();
+            }
+
+            return Limit::perMinute(max(1, (int) config('content_ingestion.ip_rate_limit', 120)))
+                ->by('ip:'.$request->ip());
+        });
+
         RateLimiter::for('content-ingestion', function (Request $request): Limit {
             if ($this->app->environment('testing')) {
                 return Limit::none();
             }
 
-            $key = $request->user()?->currentAccessToken()?->id
-                ? 'token:'.$request->user()->currentAccessToken()->id
-                : 'ip:'.$request->ip();
+            $tokenId = TokenAbilities::currentToken($request->user())?->id;
+            $key = $tokenId !== null ? 'token:'.$tokenId : 'ip:'.$request->ip();
 
             return Limit::perMinute(max(1, (int) config('content_ingestion.rate_limit', 60)))->by($key);
         });
@@ -110,9 +120,8 @@ class AppServiceProvider extends ServiceProvider
                 return Limit::none();
             }
 
-            $key = $request->user()?->currentAccessToken()?->id
-                ? 'token:'.$request->user()->currentAccessToken()->id
-                : 'ip:'.$request->ip();
+            $tokenId = TokenAbilities::currentToken($request->user())?->id;
+            $key = $tokenId !== null ? 'token:'.$tokenId : 'ip:'.$request->ip();
 
             return Limit::perMinute(max(1, (int) config('content_ingestion.media_rate_limit', 30)))->by($key);
         });

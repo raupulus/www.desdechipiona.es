@@ -2,6 +2,7 @@
 
 namespace App\Filament\Panel\Pages;
 
+use App\Support\Auth\TokenAbilities;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Database\Eloquent\Collection;
@@ -57,7 +58,7 @@ class ApiTokens extends Page
             return;
         }
 
-        $token = auth()->user()->createToken($this->tokenName);
+        $token = auth()->user()->createToken($this->tokenName, TokenAbilities::forSession());
         $this->plainTextToken = $token->plainTextToken;
         $this->tokenName = '';
 

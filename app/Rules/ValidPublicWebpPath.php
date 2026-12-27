@@ -11,8 +11,9 @@ use Illuminate\Translation\PotentiallyTranslatedString;
 
 /**
  * Regla de validación que verifica que una ruta de imagen relativa corresponda a un
- * archivo WebP existente en el disco público dentro de los directorios permitidos.
- * Bloquea path traversal (`..`), URLs externas y formatos distintos a `.webp`.
+ * archivo regular `.webp` existente en el disco público dentro de los directorios permitidos.
+ * Bloquea path traversal (`..`), enlaces simbólicos, directorios falsos (`.webp`),
+ * URLs externas y formatos distintos a `.webp`.
  */
 class ValidPublicWebpPath implements ValidationRule
 {
@@ -72,8 +73,35 @@ class ValidPublicWebpPath implements ValidationRule
         }
 
         $disk = (string) config('content_ingestion.media.disk', 'public');
-        if (! Storage::disk($disk)->exists($path)) {
+        $filesystem = Storage::disk($disk);
+
+        if (! $filesystem->fileExists($path)) {
             $fail('La imagen indicada no existe en el almacenamiento público. Súbela primero mediante POST /api/v1/content/media.');
+
+            return;
+        }
+
+        $driver = (string) config("filesystems.disks.{$disk}.driver", 'local');
+        if ($driver === 'local') {
+            $fullPath = $filesystem->path($path);
+            $rootPath = $filesystem->path('');
+
+            if (is_link($fullPath) || ! is_file($fullPath)) {
+                $fail('La ruta de la imagen no corresponde a un archivo regular válido.');
+
+                return;
+            }
+
+            $resolvedRoot = realpath($rootPath);
+            $resolvedFile = realpath($fullPath);
+
+            if (
+                $resolvedRoot === false
+                || $resolvedFile === false
+                || ! str_starts_with($resolvedFile, rtrim($resolvedRoot, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR)
+            ) {
+                $fail('La ruta de la imagen no es válida por motivos de seguridad.');
+            }
         }
     }
 }

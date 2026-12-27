@@ -34,6 +34,9 @@ use Illuminate\Support\Collection;
 /**
  * Recurso Filament para emitir y revocar tokens de API Sanctum (ingesta `content:write`)
  * desde el panel de administración (`/admin/api-tokens`).
+ *
+ * Un `Admin` únicamente puede ver, emitir y revocar sus propios tokens; la gestión de tokens
+ * de terceros queda reservada exclusivamente a `SuperAdmin`.
  */
 class ApiTokenResource extends Resource
 {
@@ -106,6 +109,7 @@ class ApiTokenResource extends Resource
                     DateTimePicker::make('expires_at')
                         ->label(__('filament.expires_at'))
                         ->seconds(false)
+                        ->after('now')
                         ->helperText(__('filament.api_token_expires_help'))
                         ->columnSpanFull(),
                 ])
@@ -136,7 +140,10 @@ class ApiTokenResource extends Resource
                     ->label(__('filament.api_token_abilities'))
                     ->formatStateUsing(fn ($state): string => is_array($state) ? implode(', ', $state) : (string) $state)
                     ->badge()
-                    ->color(fn ($state): string => (is_array($state) && in_array(TokenAbilities::CONTENT_WRITE, $state, true)) ? 'success' : 'gray')
+                    ->color(fn ($state): string => (
+                        $state === TokenAbilities::CONTENT_WRITE
+                        || (is_array($state) && in_array(TokenAbilities::CONTENT_WRITE, $state, true))
+                    ) ? 'success' : 'gray')
                     ->toggleable(),
                 TextColumn::make('last_used_at')
                     ->label(__('filament.last_used_at'))
@@ -157,6 +164,7 @@ class ApiTokenResource extends Resource
             ->filters([
                 SelectFilter::make('tokenable_id')
                     ->label(__('filament.user'))
+                    ->visible(fn (): bool => auth()->user()?->isSuperAdmin() === true)
                     ->options(fn () => static::manageableUsers()->pluck('name', 'id')),
                 Filter::make('expired')
                     ->label(__('filament.api_token_filter_expired'))
@@ -170,15 +178,27 @@ class ApiTokenResource extends Resource
             ])
             ->bulkActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make()->label(__('filament.revoke_selected')),
+                    DeleteBulkAction::make()
+                        ->label(__('filament.revoke_selected'))
+                        ->authorizeIndividualRecords('delete'),
                     BulkAction::make('revoke_user')
                         ->label(__('filament.revoke_all_user_tokens'))
                         ->icon('heroicon-o-shield-exclamation')
                         ->color('danger')
+                        ->visible(fn (): bool => auth()->user()?->isSuperAdmin() === true)
                         ->requiresConfirmation()
+                        ->deselectRecordsAfterCompletion()
                         ->action(function (Collection $records): void {
+                            if (auth()->user()?->isSuperAdmin() !== true) {
+                                return;
+                            }
+
                             $reachableUserIds = static::manageableUsers()->pluck('id');
-                            $users = $records->pluck('tokenable_id')->unique()->intersect($reachableUserIds);
+                            $users = $records
+                                ->filter(static fn (ApiToken $record): bool => $record->tokenable_type === User::class)
+                                ->pluck('tokenable_id')
+                                ->unique()
+                                ->intersect($reachableUserIds);
 
                             if ($users->isEmpty()) {
                                 Notification::make()
@@ -205,7 +225,8 @@ class ApiTokenResource extends Resource
     }
 
     /**
-     * Consulta base precargando `tokenable` y ocultando tokens de SuperAdmin a usuarios Admin.
+     * Consulta base precargando `tokenable`. SuperAdmin ve todos los tokens;
+     * Admin únicamente ve sus propios tokens.
      *
      * @return Builder<ApiToken>
      */
@@ -217,33 +238,30 @@ class ApiTokenResource extends Resource
             return $query;
         }
 
-        return $query->where(
-            fn (Builder $q): Builder => $q->where('tokenable_type', '!=', User::class)
-                ->orWhereNotIn(
-                    'tokenable_id',
-                    User::withTrashed()->where('role', Role::SuperAdmin->value)->select('id')
-                )
-        );
+        return $query
+            ->where('tokenable_type', User::class)
+            ->where('tokenable_id', auth()->id() ?? 0);
     }
 
     /**
-     * Usuarios cuyos tokens puede gestionar el administrador autenticado.
+     * Usuarios cuyos tokens puede gestionar el administrador autenticado (incluye papelera para SuperAdmin).
      *
      * @return Collection<int, User>
      */
     protected static function manageableUsers(): Collection
     {
-        $query = User::query()->orderBy('name');
-
-        if (auth()->user()?->isSuperAdmin() !== true) {
-            $query->where('role', '!=', Role::SuperAdmin->value);
+        if (auth()->user()?->isSuperAdmin() === true) {
+            return User::withTrashed()->orderBy('name')->get(['id', 'name']);
         }
 
-        return $query->get(['id', 'name']);
+        return User::query()
+            ->whereKey(auth()->id() ?? 0)
+            ->get(['id', 'name']);
     }
 
     /**
      * Administradores activos elegibles para emitir tokens de ingesta.
+     * SuperAdmin puede emitir para cualquier administrador activo; Admin solo para sí mismo.
      *
      * @return Collection<int, User>
      */
@@ -255,7 +273,7 @@ class ApiTokenResource extends Resource
             ->orderBy('name');
 
         if (auth()->user()?->isSuperAdmin() !== true) {
-            $query->where('role', '!=', Role::SuperAdmin->value);
+            $query->whereKey(auth()->id() ?? 0);
         }
 
         return $query->get(['id', 'name']);

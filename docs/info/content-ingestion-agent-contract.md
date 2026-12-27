@@ -11,7 +11,7 @@ Vas a interactuar con la **API v1 administrativa de ingesta de contenidos** de *
 
 ## 1. Configuración base y autenticación
 - **Base URL:** `https://desdechipiona.es/api/v1/content` (configurable por variable de entorno).
-- **Autenticación:** Laravel Sanctum Bearer Token con ability explícita `content:write`, emitido para una cuenta `admin` o `superadmin` activa (vía `/admin/api-tokens` o `php artisan api:token:create`).
+- **Autenticación:** Laravel Sanctum Bearer Token persistido con ability explícita `content:write`, emitido para una cuenta `admin` o `superadmin` activa (vía `/admin/api-tokens` o `php artisan api:token:create`). Los tokens de sesión (`session`), comodín (`*`) y cookies de sesión son rechazados con `403`.
 - **Cabeceras obligatorias:**
   - `Authorization: Bearer <API_TOKEN>`
   - `Accept: application/json`
@@ -22,7 +22,7 @@ Vas a interactuar con la **API v1 administrativa de ingesta de contenidos** de *
 - Éxito (`200` / `201`): `{ "success": true, "message": "...", "data": { ... } }`
 - Listado paginado (`200`): `{ "success": true, "message": "...", "data": [ ... ], "meta": { "total", "per_page", "current_page", "last_page", "from", "to" } }`
 - Eliminado (`204`): cuerpo vacío.
-- Error (`401`, `403`, `404`, `409`, `429`): `{ "success": false, "message": "..." }`
+- Error (`401`, `403`, `404`, `405`, `409`, `429`): `{ "success": false, "message": "..." }`
 - Validación (`422`): `{ "message": "...", "errors": { "campo": ["..."] } }`
 
 ## 3. Invariantes obligatorias
@@ -30,20 +30,24 @@ Vas a interactuar con la **API v1 administrativa de ingesta de contenidos** de *
 2. **Bilingüe `es` / `en` (fallback `es`)** en `pages`, `news` y `posts`:
    - Puedes enviar `"locale": "es"` (o `"en"`) y cadenas simples en `title`, `excerpt`, `content`, `evidence_note`, `seo.*`.
    - O puedes enviar objetos `{"es": "...", "en": "..."}` en una sola petición.
-   - En `PATCH`, enviar `"locale": "en"` actualiza solo el inglés sin borrar el español.
+   - En `PATCH`, enviar `"locale": "en"` actualiza solo el inglés sin borrar el español; enviar `null` en un idioma (p. ej. `{"en": null}` o `"seo": null`) elimina solo ese idioma.
+   - En `PUT`, se sustituyen las traducciones completas y se resetean los campos anulables omitidos (incluyendo `excerpt`, `image`, `social_image`, `youtube_url`, `seo`, coordenadas, etc.).
 3. **Imágenes SIEMPRE WebP en 2 pasos**:
-   - Paso 1: sube PNG/JPG/WebP a `POST /api/v1/content/media` (`file`, `directory`: `pages|news|posts|content/inline`, `name` opcional). El servidor quita EXIF y devuelve `data.path` (`.webp`) y `data.url`.
+   - Paso 1: sube PNG/JPG/WebP a `POST /api/v1/content/media` (`file`, `directory`: `pages|news|posts|content/inline`, `name` opcional). El servidor valida formato binario + MIME, quita EXIF, re-codifica obligatoriamente a WebP y devuelve `data.path` (`.webp`) y `data.url`.
    - Paso 2: pasa `data.path` en `image` (o alias `cover_path`) y `social_image`, y usa `data.url` en imágenes Markdown `![alt](url)`.
+   - `DELETE /api/v1/content/media` requiere rol `superadmin` (`403` para `admin`) y devuelve `409 Conflict` si el archivo sigue referenciado en cualquier contenido (`pages`, `news`, `posts`, `categories`, `slides`, `sections` o `users`).
 4. **Saneamiento editorial y XSS**:
-   - Prohibido incluir códigos internos `[F-XXXX]`, secciones `## Cuestiones abiertas` o tareas `- [ ]` en el texto publicado; el servidor además los limpia automáticamente junto con cualquier etiqueta HTML peligrosa.
-   - Las fuentes documentales se envían estructuradas en `source_references`: `[{"id": "F-0001", "title": "...", "author": "...", "year": 1867, "url": "https://..."}]`.
+   - Prohibido incluir códigos internos `[F-XXXX]`, checkboxes `- [ ]` o secciones internas (`## Indicios pendientes`, `## Confirmación local`, `## Confirmación documental`, `## Para ampliar`, `## Notas de investigación`, `## Cuestiones abiertas`, `## Cómo citar esta ficha`, `## Fuentes`, `## Por documentar`) en el texto publicado; el servidor los limpia automáticamente junto con HTML peligroso (`<script>`, `on*`, `style`, esquemas `javascript:`/`vbscript:`/`data:`), preservando bloques/spans de código Markdown.
+   - Si tras el saneamiento `title` o `content` quedan vacíos (o `text` de refrán con < 5 caracteres), el servidor responde `422`.
+   - Las fuentes documentales se envían estructuradas en `source_references`: `[{"id": "F-0001", "title": "...", "author": "...", "year": 1867, "url": "https://..."}]` (`id` máx. 20, `title`/`author` máx. 500, `year` máx. 30, `url` máx. 2048).
+   - En `pages`: `period_label` máx. 120 caracteres y `year_end >= year_start`.
 5. **Colecciones e identificadores**:
    - `pages` (alias `page`) → identificador `slug` (kebab-case)
    - `news` (alias `new`) → identificador `slug`
    - `posts` (alias `blog`, `post`) → identificador `slug`
    - `proverbs` (alias `proverb`, `refranes`) → identificador `id` numérico
-6. **Permisos de borrado**: `DELETE` requiere rol `superadmin` (`admin` recibe `403`).
-7. **Rate limits**: `60 req/min` general y `30 req/min` en `/media`.
+6. **Permisos de borrado**: `DELETE` (entradas y medios) requiere rol `superadmin` (`admin` recibe `403`).
+7. **Rate limits**: `120 req/min` pre-autenticación por IP, `60 req/min` general por token y `30 req/min` en `/media` por token.
 
 ## 4. Endpoints
 
@@ -55,7 +59,7 @@ GET /api/v1/content/collections
 ### Multimedia WebP
 ```http
 POST /api/v1/content/media       (multipart/form-data: file, directory, name?)
-DELETE /api/v1/content/media     (JSON: { "path": "pages/archivo-xxxx.webp" })
+DELETE /api/v1/content/media     (JSON: { "path": "pages/archivo-xxxx.webp" } — solo superadmin, 409 si en uso)
 ```
 
 ### Entradas por colección

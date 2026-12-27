@@ -267,6 +267,9 @@ return [
     'api_content_conflict' => 'Ya existe un contenido con ese slug en esta colección (incluyendo elementos en papelera).',
     'api_media_uploaded' => 'Imagen subida y convertida a WebP correctamente.',
     'api_media_invalid' => 'La imagen enviada no tiene un formato seguro permitido o excede los límites admitidos.',
+    'api_media_in_use' => 'No se puede eliminar la imagen porque sigue referenciada en contenidos publicados o en borrador.',
+    'api_method_not_allowed' => 'El método HTTP utilizado no está permitido para esta ruta.',
+    'api_too_many_requests' => 'Has superado el límite de peticiones por minuto. Inténtalo de nuevo más tarde.',
     'confirm_password' => 'Confirmar contraseña',
     'welcome_subject' => 'Bienvenido a Desde Chipiona',
 

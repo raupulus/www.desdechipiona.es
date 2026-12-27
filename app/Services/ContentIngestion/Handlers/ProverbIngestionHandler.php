@@ -15,7 +15,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
  * Handler de ingesta para el Refranero Popular de Chipiona (`App\Models\Proverb`).
@@ -25,6 +28,9 @@ class ProverbIngestionHandler implements ContentCollectionHandler
 {
     /** @var array<int, string> Categorías oficiales del refranero */
     public const VALID_CATEGORIES = ['mar', 'campo', 'vientos', 'fiestas', 'vida'];
+
+    /** @var string Autor por defecto cuando se omite o queda vacío tras saneamiento */
+    private const DEFAULT_AUTHOR_NAME = 'Archivo Oral Desde Chipiona';
 
     public function __construct(
         private readonly ContentSanitizer $sanitizer,
@@ -95,7 +101,7 @@ class ProverbIngestionHandler implements ContentCollectionHandler
         return [
             'text' => [$requiredOrSometimes, 'string', 'min:5', 'max:500'],
             'meaning' => ['nullable', 'string', 'max:2000'],
-            'category' => [$isPatch ? 'sometimes' : 'nullable', 'string', Rule::in(self::VALID_CATEGORIES)],
+            'category' => ['nullable', 'string', Rule::in(self::VALID_CATEGORIES)],
             'source_code' => ['nullable', 'string', 'max:150'],
             'author_name' => ['nullable', 'string', 'max:150'],
             'author_email' => ['nullable', 'email', 'max:191'],
@@ -151,18 +157,20 @@ class ProverbIngestionHandler implements ContentCollectionHandler
     }
 
     /**
+     * Comprueba duplicidad usando el texto ya saneado (evitando falsos negativos con HTML o `[F-XXXX]`).
+     *
      * @param  array<string, mixed>  $validated
      */
     public function hasConflict(array $validated): bool
     {
-        $text = trim((string) ($validated['text'] ?? ''));
-        if ($text === '') {
+        $cleanText = $this->sanitizer->sanitizePlainEditorialText(
+            isset($validated['text']) && is_string($validated['text']) ? $validated['text'] : null
+        );
+        if ($cleanText === null || mb_strlen($cleanText) < 5) {
             return false;
         }
 
-        return Proverb::query()
-            ->whereRaw('LOWER(TRIM(text)) = ?', [mb_strtolower($text)])
-            ->exists();
+        return $this->duplicateExists($cleanText);
     }
 
     /**
@@ -171,23 +179,33 @@ class ProverbIngestionHandler implements ContentCollectionHandler
      */
     public function create(array $validated, array $rawInput, User $actor): Model
     {
-        $proverb = new Proverb;
-        $proverb->text = (string) ($this->sanitizer->sanitizePlainEditorialText((string) $validated['text']) ?? trim((string) $validated['text']));
-        $proverb->meaning = array_key_exists('meaning', $rawInput) && is_string($validated['meaning'] ?? null)
-            ? $this->sanitizer->sanitizePlainEditorialText($validated['meaning'])
-            : null;
-        $proverb->category = (string) ($validated['category'] ?? 'mar');
-        $proverb->source_code = isset($validated['source_code']) ? trim(strip_tags((string) $validated['source_code'])) : null;
-        $proverb->author_name = isset($validated['author_name']) && trim((string) $validated['author_name']) !== ''
-            ? trim(strip_tags((string) $validated['author_name']))
-            : 'Archivo Oral Desde Chipiona';
-        $proverb->author_email = isset($validated['author_email']) ? mb_strtolower(trim((string) $validated['author_email'])) : null;
-        $proverb->status = SuggestionStatus::from((string) ($validated['status'] ?? SuggestionStatus::Approved->value));
-        $proverb->featured = array_key_exists('featured', $rawInput) ? (bool) $validated['featured'] : false;
-        $proverb->related_page_id = $this->resolveRelatedPageId($validated['related_page'] ?? null);
-        $proverb->save();
+        $sanitizedText = $this->sanitizeRequiredProverbText((string) $validated['text']);
 
-        return $proverb->fresh(['relatedPage:id,slug,title']) ?? $proverb;
+        return DB::transaction(function () use ($sanitizedText, $validated, $rawInput): Proverb {
+            $this->acquireProverbAdvisoryLock($sanitizedText);
+
+            if ($this->duplicateExists($sanitizedText)) {
+                throw new ConflictHttpException('Ya existe un refrán idéntico en el refranero.');
+            }
+
+            $proverb = new Proverb;
+            $proverb->text = $sanitizedText;
+            $proverb->meaning = array_key_exists('meaning', $rawInput) && is_string($validated['meaning'] ?? null)
+                ? $this->sanitizer->sanitizePlainEditorialText($validated['meaning'])
+                : null;
+            $proverb->category = is_string($validated['category'] ?? null) ? $validated['category'] : 'mar';
+            $proverb->source_code = $this->sanitizeOptionalSourceCode($validated['source_code'] ?? null);
+            $proverb->author_name = $this->sanitizeAuthorName($validated['author_name'] ?? null);
+            $proverb->author_email = is_string($validated['author_email'] ?? null)
+                ? mb_strtolower(trim($validated['author_email']))
+                : null;
+            $proverb->status = SuggestionStatus::from((string) ($validated['status'] ?? SuggestionStatus::Approved->value));
+            $proverb->featured = ($validated['featured'] ?? null) !== null ? (bool) $validated['featured'] : false;
+            $proverb->related_page_id = $this->resolveRelatedPageId($validated['related_page'] ?? null);
+            $proverb->save();
+
+            return $proverb->fresh(['relatedPage:id,slug,title']) ?? $proverb;
+        });
     }
 
     /**
@@ -199,49 +217,74 @@ class ProverbIngestionHandler implements ContentCollectionHandler
         /** @var Proverb $proverb */
         $proverb = $record;
 
-        if (array_key_exists('text', $rawInput) && isset($validated['text'])) {
-            $proverb->text = (string) ($this->sanitizer->sanitizePlainEditorialText((string) $validated['text']) ?? trim((string) $validated['text']));
-        }
-        if (array_key_exists('meaning', $rawInput)) {
-            $proverb->meaning = is_string($validated['meaning'] ?? null)
-                ? $this->sanitizer->sanitizePlainEditorialText($validated['meaning'])
-                : null;
-        } elseif (! $isPatch) {
-            $proverb->meaning = null;
-        }
-        if (array_key_exists('category', $rawInput) && isset($validated['category'])) {
-            $proverb->category = (string) $validated['category'];
-        }
-        if (array_key_exists('source_code', $rawInput)) {
-            $proverb->source_code = is_string($validated['source_code'] ?? null)
-                ? trim(strip_tags($validated['source_code']))
-                : null;
-        } elseif (! $isPatch) {
-            $proverb->source_code = null;
-        }
-        if (array_key_exists('author_name', $rawInput) && is_string($validated['author_name'] ?? null) && trim($validated['author_name']) !== '') {
-            $proverb->author_name = trim(strip_tags($validated['author_name']));
-        }
-        if (array_key_exists('author_email', $rawInput)) {
-            $proverb->author_email = is_string($validated['author_email'] ?? null)
-                ? mb_strtolower(trim($validated['author_email']))
-                : null;
-        }
-        if (array_key_exists('status', $rawInput) && isset($validated['status'])) {
-            $proverb->status = SuggestionStatus::from((string) $validated['status']);
-        }
-        if (array_key_exists('featured', $rawInput) && $validated['featured'] !== null) {
-            $proverb->featured = (bool) $validated['featured'];
-        }
-        if (array_key_exists('related_page', $rawInput)) {
-            $proverb->related_page_id = $this->resolveRelatedPageId($validated['related_page'] ?? null);
-        } elseif (! $isPatch) {
-            $proverb->related_page_id = null;
-        }
+        $hasText = array_key_exists('text', $rawInput) && isset($validated['text']);
+        $sanitizedText = $hasText ? $this->sanitizeRequiredProverbText((string) $validated['text']) : null;
 
-        $proverb->save();
+        return DB::transaction(function () use ($proverb, $sanitizedText, $validated, $rawInput, $isPatch): Proverb {
+            if ($sanitizedText !== null) {
+                $this->acquireProverbAdvisoryLock($sanitizedText);
 
-        return $proverb->fresh(['relatedPage:id,slug,title']) ?? $proverb;
+                if ($this->duplicateExists($sanitizedText, excludeId: (int) $proverb->id)) {
+                    throw new ConflictHttpException('Ya existe un refrán idéntico en el refranero.');
+                }
+
+                $proverb->text = $sanitizedText;
+            }
+
+            if (array_key_exists('meaning', $rawInput)) {
+                $proverb->meaning = is_string($validated['meaning'] ?? null)
+                    ? $this->sanitizer->sanitizePlainEditorialText($validated['meaning'])
+                    : null;
+            } elseif (! $isPatch) {
+                $proverb->meaning = null;
+            }
+
+            if (array_key_exists('category', $rawInput) && is_string($validated['category'] ?? null)) {
+                $proverb->category = $validated['category'];
+            } elseif (! $isPatch) {
+                $proverb->category = 'mar';
+            }
+
+            if (array_key_exists('source_code', $rawInput)) {
+                $proverb->source_code = $this->sanitizeOptionalSourceCode($validated['source_code'] ?? null);
+            } elseif (! $isPatch) {
+                $proverb->source_code = null;
+            }
+
+            if (array_key_exists('author_name', $rawInput)) {
+                $proverb->author_name = $this->sanitizeAuthorName($validated['author_name'] ?? null);
+            } elseif (! $isPatch) {
+                $proverb->author_name = self::DEFAULT_AUTHOR_NAME;
+            }
+
+            if (array_key_exists('author_email', $rawInput)) {
+                $proverb->author_email = is_string($validated['author_email'] ?? null)
+                    ? mb_strtolower(trim($validated['author_email']))
+                    : null;
+            } elseif (! $isPatch) {
+                $proverb->author_email = null;
+            }
+
+            if (array_key_exists('status', $rawInput) && is_string($validated['status'] ?? null)) {
+                $proverb->status = SuggestionStatus::from($validated['status']);
+            }
+
+            if (array_key_exists('featured', $rawInput) && ($validated['featured'] ?? null) !== null) {
+                $proverb->featured = (bool) $validated['featured'];
+            } elseif (! $isPatch) {
+                $proverb->featured = false;
+            }
+
+            if (array_key_exists('related_page', $rawInput)) {
+                $proverb->related_page_id = $this->resolveRelatedPageId($validated['related_page'] ?? null);
+            } elseif (! $isPatch) {
+                $proverb->related_page_id = null;
+            }
+
+            $proverb->save();
+
+            return $proverb->fresh(['relatedPage:id,slug,title']) ?? $proverb;
+        });
     }
 
     public function delete(Model $record): void
@@ -271,8 +314,8 @@ class ProverbIngestionHandler implements ContentCollectionHandler
             'status' => $proverb->status->value,
             'featured' => (bool) $proverb->featured,
             'public_url' => route('proverbs.index'),
-            'created_at' => $proverb->created_at?->utc()->toISOString(),
-            'updated_at' => $proverb->updated_at?->utc()->toISOString(),
+            'created_at' => $proverb->created_at?->copy()->utc()->toISOString(),
+            'updated_at' => $proverb->updated_at?->copy()->utc()->toISOString(),
         ];
     }
 
@@ -300,9 +343,81 @@ class ProverbIngestionHandler implements ContentCollectionHandler
                 'title' => $proverb->relatedPage->getTranslation('title', 'es', false) ?: $proverb->relatedPage->title,
             ] : null,
             'public_url' => route('proverbs.index'),
-            'created_at' => $proverb->created_at?->utc()->toISOString(),
-            'updated_at' => $proverb->updated_at?->utc()->toISOString(),
+            'created_at' => $proverb->created_at?->copy()->utc()->toISOString(),
+            'updated_at' => $proverb->updated_at?->copy()->utc()->toISOString(),
         ];
+    }
+
+    /**
+     * Sanea el texto del refrán y exige al menos 5 caracteres válidos tras eliminar HTML y códigos `[F-XXXX]`.
+     */
+    private function sanitizeRequiredProverbText(string $raw): string
+    {
+        $sanitized = $this->sanitizer->sanitizePlainEditorialText($raw);
+
+        if ($sanitized === null || mb_strlen($sanitized) < 5) {
+            throw ValidationException::withMessages([
+                'text' => ['El texto del refrán debe tener al menos 5 caracteres válidos tras el saneamiento.'],
+            ]);
+        }
+
+        return $sanitized;
+    }
+
+    /**
+     * Sanea el nombre del autor aplicando el valor por defecto si queda vacío tras `strip_tags`.
+     */
+    private function sanitizeAuthorName(mixed $raw): string
+    {
+        if (! is_string($raw)) {
+            return self::DEFAULT_AUTHOR_NAME;
+        }
+
+        $clean = trim(strip_tags($raw));
+
+        return $clean !== '' ? $clean : self::DEFAULT_AUTHOR_NAME;
+    }
+
+    /**
+     * Sanea `source_code` devolviendo `null` si queda vacío tras `strip_tags`.
+     */
+    private function sanitizeOptionalSourceCode(mixed $raw): ?string
+    {
+        if (! is_string($raw)) {
+            return null;
+        }
+
+        $clean = trim(strip_tags($raw));
+
+        return $clean !== '' ? $clean : null;
+    }
+
+    /**
+     * Comprueba si ya existe un refrán con el mismo texto normalizado.
+     */
+    private function duplicateExists(string $sanitizedText, ?int $excludeId = null): bool
+    {
+        $query = Proverb::query()
+            ->whereRaw('LOWER(TRIM(text)) = ?', [mb_strtolower(trim($sanitizedText))]);
+
+        if ($excludeId !== null) {
+            $query->where('id', '!=', $excludeId);
+        }
+
+        return $query->exists();
+    }
+
+    /**
+     * Adquiere un advisory lock transaccional en PostgreSQL para evitar duplicados concurrentes.
+     */
+    private function acquireProverbAdvisoryLock(string $sanitizedText): void
+    {
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::statement(
+                'SELECT pg_advisory_xact_lock(hashtext(?))',
+                ['proverb:'.mb_strtolower(trim($sanitizedText))]
+            );
+        }
     }
 
     /**

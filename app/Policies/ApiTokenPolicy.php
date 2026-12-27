@@ -11,8 +11,9 @@ use Illuminate\Auth\Access\HandlesAuthorization;
 /**
  * Policy de autorización para la gestión de tokens de API en el panel Filament.
  *
- * Un administrador (`admin`) puede gestionar tokens propios y de usuarios no SuperAdmin.
- * Solo un `superadmin` puede ver, emitir o revocar tokens pertenecientes a otro `superadmin`.
+ * Un administrador (`admin`) puede ver, emitir y revocar únicamente sus propios tokens.
+ * Solo un `superadmin` puede ver, emitir o revocar tokens pertenecientes a otros usuarios.
+ * Los tokens son inmutables: nunca se editan (`update` siempre devuelve `false`).
  */
 class ApiTokenPolicy
 {
@@ -31,7 +32,15 @@ class ApiTokenPolicy
      */
     public function view(User $user, ApiToken $token): bool
     {
-        return $user->isAdmin() && ($user->isSuperAdmin() || ! $this->belongsToSuperAdmin($token));
+        if (! $user->isAdmin()) {
+            return false;
+        }
+
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        return $this->belongsToUser($user, $token) && ! $this->belongsToSuperAdmin($token);
     }
 
     /**
@@ -43,11 +52,11 @@ class ApiTokenPolicy
     }
 
     /**
-     * Determina si el usuario puede actualizar un token concreto.
+     * Los tokens de API son inmutables: nunca se actualizan, se revocan y reemiten.
      */
     public function update(User $user, ApiToken $token): bool
     {
-        return $this->view($user, $token);
+        return false;
     }
 
     /**
@@ -59,7 +68,7 @@ class ApiTokenPolicy
     }
 
     /**
-     * Determina si el usuario puede revocar tokens en lote.
+     * Determina si el usuario puede revocar tokens en lote (autorizado registro a registro).
      */
     public function deleteAny(User $user): bool
     {
@@ -67,7 +76,16 @@ class ApiTokenPolicy
     }
 
     /**
-     * Comprueba si el token pertenece a una cuenta con rol SuperAdmin.
+     * Comprueba si el token pertenece directamente al usuario indicado.
+     */
+    private function belongsToUser(User $user, ApiToken $token): bool
+    {
+        return $token->tokenable_type === User::class
+            && (int) $token->tokenable_id === (int) $user->id;
+    }
+
+    /**
+     * Comprueba si el token pertenece a una cuenta con rol SuperAdmin (incluyendo cuentas en papelera).
      */
     private function belongsToSuperAdmin(ApiToken $token): bool
     {
@@ -75,9 +93,10 @@ class ApiTokenPolicy
             return false;
         }
 
-        $owner = $token->relationLoaded('tokenable')
-            ? $token->getRelation('tokenable')
-            : User::withTrashed()->find($token->tokenable_id);
+        $owner = $token->relationLoaded('tokenable') ? $token->getRelation('tokenable') : null;
+        if (! $owner instanceof User) {
+            $owner = User::withTrashed()->find($token->tokenable_id);
+        }
 
         return $owner instanceof User && $owner->isSuperAdmin();
     }

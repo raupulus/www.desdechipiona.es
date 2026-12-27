@@ -28,9 +28,10 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Rate limiting por token Sanctum (peticiones por minuto)
+    | Rate limiting por IP (pre-autenticación) y por token Sanctum (peticiones por minuto)
     |--------------------------------------------------------------------------
     */
+    'ip_rate_limit' => (int) env('RATE_LIMIT_CONTENT_INGESTION_IP', 120),
     'rate_limit' => (int) env('RATE_LIMIT_CONTENT_INGESTION', 60),
     'media_rate_limit' => (int) env('RATE_LIMIT_CONTENT_INGESTION_MEDIA', 30),
 

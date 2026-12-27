@@ -85,7 +85,7 @@ Ver documentación completa en [content-ingestion.md](content-ingestion.md) y co
 |--------|-----|--------|-------------|
 | GET | `/api/v1/content/collections` | `api.v1.content.collections` | Descubrir colecciones (`pages`, `news`, `posts`, `proverbs`), alias, locales y enums |
 | POST | `/api/v1/content/media` | `api.v1.content.media.store` | Subir imagen (convertida automáticamente a `.webp` sin EXIF) |
-| DELETE | `/api/v1/content/media` | `api.v1.content.media.destroy` | Eliminar imagen `.webp` subida |
+| DELETE | `/api/v1/content/media` | `api.v1.content.media.destroy` | Eliminar imagen `.webp` subida (`204`, solo `superadmin`, `409` si está referenciada) |
 | GET | `/api/v1/content/{collection}` | `api.v1.content.index` | Listado paginado (incluye borradores e inactivas) |
 | POST | `/api/v1/content/{collection}` | `api.v1.content.store` | Crear nueva entrada (`201` + `Location` o `409` duplicado) |
 | GET | `/api/v1/content/{collection}/{identifier}` | `api.v1.content.show` | Detalle completo por `slug` (o `id` en `proverbs`) |
@@ -112,6 +112,9 @@ Los endpoints de autenticación tienen rate limiting para prevenir ataques de fu
 | `POST /auth/login` | 10 peticiones/minuto |
 | `POST /auth/forgot-password` | 3 peticiones/minuto |
 | `POST /auth/reset-password` | 5 peticiones/minuto |
+| `/api/v1/content/*` (pre-auth por IP) | 120 peticiones/minuto por IP (`RATE_LIMIT_CONTENT_INGESTION_IP`) |
+| `/api/v1/content/*` (general por token) | 60 peticiones/minuto por token (`RATE_LIMIT_CONTENT_INGESTION`) |
+| `/api/v1/content/media` (por token) | 30 peticiones/minuto por token (`RATE_LIMIT_CONTENT_INGESTION_MEDIA`) |
 
 ---
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Admin\Resources\ApiTokenResource\Pages;
 
 use App\Filament\Admin\Resources\ApiTokenResource;
+use App\Models\ApiToken;
 use App\Models\User;
 use App\Support\Auth\TokenAbilities;
 use Carbon\Carbon;
@@ -38,7 +39,8 @@ class CreateApiToken extends CreateRecord
     }
 
     /**
-     * Crea el token utilizando Sanctum (`createToken`) con validación estricta de rol y abilities.
+     * Crea el token utilizando Sanctum (`createToken`) con validación estricta de rol,
+     * frontera Admin vs SuperAdmin (Admin solo puede emitir para sí mismo) y abilities.
      *
      * @param  array<string, mixed>  $data
      */
@@ -49,19 +51,19 @@ class CreateApiToken extends CreateRecord
 
         if (! $targetUser->is_active || $targetUser->trashed()) {
             throw ValidationException::withMessages([
-                'tokenable_id' => __('filament.api_token_user_inactive'),
+                'data.tokenable_id' => __('filament.api_token_user_inactive'),
             ]);
         }
 
         if (! $targetUser->isAdmin()) {
             throw ValidationException::withMessages([
-                'tokenable_id' => __('filament.api_token_user_must_be_admin'),
+                'data.tokenable_id' => __('filament.api_token_user_must_be_admin'),
             ]);
         }
 
-        if ($targetUser->isSuperAdmin() && $actor?->isSuperAdmin() !== true) {
+        if ($actor?->isSuperAdmin() !== true && (int) $targetUser->id !== (int) $actor?->id) {
             throw ValidationException::withMessages([
-                'tokenable_id' => __('filament.api_token_superadmin_only'),
+                'data.tokenable_id' => __('filament.api_token_own_only'),
             ]);
         }
 
@@ -74,15 +76,21 @@ class CreateApiToken extends CreateRecord
 
         if ($requestedAbilities === [] || $invalid !== []) {
             throw ValidationException::withMessages([
-                'abilities' => __('filament.api_token_invalid_abilities'),
+                'data.abilities' => __('filament.api_token_invalid_abilities'),
             ]);
         }
 
         $expiresAt = ! empty($data['expires_at']) ? Carbon::parse((string) $data['expires_at']) : null;
+        if ($expiresAt !== null && $expiresAt->lte(now())) {
+            throw ValidationException::withMessages([
+                'data.expires_at' => __('filament.api_token_expires_future'),
+            ]);
+        }
+
         $token = $targetUser->createToken((string) $data['name'], $requestedAbilities, $expiresAt);
         $this->plainTextToken = $token->plainTextToken;
 
-        return $token->accessToken;
+        return ApiToken::query()->findOrFail($token->accessToken->id);
     }
 
     /**

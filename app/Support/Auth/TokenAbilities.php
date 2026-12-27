@@ -71,22 +71,22 @@ final class TokenAbilities
     }
 
     /**
-     * Verifica de forma estricta que el usuario autenticado posea la ability administrativa
-     * solicitada, rechazando tokens legados con comodín `*`.
+     * Verifica de forma estricta que el usuario autenticado posea un token Sanctum persistido
+     * con la ability administrativa solicitada (fail-closed ante TransientToken y comodín `*`).
      */
     public static function hasExplicitAdminAbility(?Authenticatable $user, string $ability): bool
     {
-        if (! $user || ! method_exists($user, 'tokenCan')) {
+        if (! $user) {
             return false;
         }
 
         $persistedToken = self::currentToken($user);
-        if ($persistedToken !== null) {
-            $abilities = (array) ($persistedToken->abilities ?? []);
-
-            return ! in_array('*', $abilities, true) && in_array($ability, $abilities, true);
+        if ($persistedToken === null) {
+            return false;
         }
 
-        return (bool) $user->tokenCan($ability);
+        $abilities = (array) ($persistedToken->abilities ?? []);
+
+        return ! in_array('*', $abilities, true) && in_array($ability, $abilities, true);
     }
 }

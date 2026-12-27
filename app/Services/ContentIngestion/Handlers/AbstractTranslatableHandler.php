@@ -13,15 +13,17 @@ use App\Rules\ValidPublicWebpPath;
 use App\Services\ContentIngestion\CategoryResolver;
 use App\Services\ContentIngestion\ContentSanitizer;
 use Carbon\Carbon;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Base compartida para handlers de colecciones editoriales traducibles (`Page`, `News`, `Post`).
- * Centraliza la validación común, la fusión de traducciones ES/EN en PATCH sin pérdida de datos,
- * la resolución de categorías, páginas relacionadas y fechas en UTC.
+ * Centraliza la validación común, la fusión/reemplazo de traducciones ES/EN en PUT/PATCH,
+ * la resolución de categorías, páginas relacionadas y fechas normalizadas a `APP_TIMEZONE`.
  */
 abstract class AbstractTranslatableHandler implements ContentCollectionHandler
 {
@@ -68,10 +70,10 @@ abstract class AbstractTranslatableHandler implements ContentCollectionHandler
                     'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
                     Rule::notIn($reservedSlugs),
                 ],
-            'title' => [$requiredOrSometimes, new TranslatableString(maxLength: 255, requireNonEmpty: true)],
+            'title' => [$requiredOrSometimes, new TranslatableString(maxLength: 255, requireNonEmpty: ! $isPatch)],
             'excerpt' => ['nullable', new TranslatableString(maxLength: 1023)],
             'description' => ['nullable', new TranslatableString(maxLength: 1023)],
-            'content' => [$requiredOrSometimes, new TranslatableString(maxLength: null, requireNonEmpty: true)],
+            'content' => [$requiredOrSometimes, new TranslatableString(maxLength: null, requireNonEmpty: ! $isPatch)],
             'status' => ['nullable', 'string', Rule::in($this->acceptedFilterStatuses())],
             'is_active' => ['nullable', 'boolean'],
             'featured' => ['nullable', 'boolean'],
@@ -88,6 +90,51 @@ abstract class AbstractTranslatableHandler implements ContentCollectionHandler
             'created_at' => ['nullable', 'date'],
             'updated_at' => ['nullable', 'date'],
             'extra' => ['nullable', 'array'],
+        ];
+    }
+
+    /**
+     * Reglas de validación detalladas para referencias documentales (`source_references`).
+     *
+     * @return array<string, mixed>
+     */
+    protected function sourceReferenceValidationRules(): array
+    {
+        return [
+            'source_references' => ['nullable', 'array', 'max:100'],
+            'source_references.*' => [
+                static function (string $attribute, mixed $value, Closure $fail): void {
+                    if (is_string($value)) {
+                        if (mb_strlen($value) > 500) {
+                            $fail('Cada referencia textual no puede superar los 500 caracteres.');
+                        }
+
+                        return;
+                    }
+
+                    if (! is_array($value)) {
+                        $fail('Cada referencia documental debe ser una cadena o un objeto estructurado.');
+                    }
+                },
+            ],
+            'source_references.*.id' => ['nullable', 'string', 'max:20'],
+            'source_references.*.title' => ['nullable', 'string', 'max:500'],
+            'source_references.*.author' => ['nullable', 'string', 'max:500'],
+            'source_references.*.year' => [
+                'nullable',
+                static function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! is_int($value) && ! is_string($value)) {
+                        $fail('El año de la referencia debe ser un entero o una cadena de texto.');
+
+                        return;
+                    }
+
+                    if (mb_strlen((string) $value) > 30) {
+                        $fail('El año de la referencia no puede superar los 30 caracteres.');
+                    }
+                },
+            ],
+            'source_references.*.url' => ['nullable', 'string', 'max:2048'],
         ];
     }
 
@@ -116,7 +163,7 @@ abstract class AbstractTranslatableHandler implements ContentCollectionHandler
             $query->where(function (Builder $sub) use ($isPgsql, $likeOp, $term): void {
                 $sub->where('slug', $likeOp, $term);
                 if ($isPgsql) {
-                    $sub->orWhereRaw('title::text ILIKE ?', [$term]);
+                    $sub->orWhereRaw("COALESCE(title->>'es', '') ILIKE ? OR COALESCE(title->>'en', '') ILIKE ?", [$term, $term]);
                 } else {
                     $sub->orWhere('title', $likeOp, $term);
                 }
@@ -153,9 +200,9 @@ abstract class AbstractTranslatableHandler implements ContentCollectionHandler
 
         if (is_string($incoming)) {
             $processed = $transform($incoming);
-            if ($processed !== null) {
+            if ($processed !== null && trim($processed) !== '') {
                 $base[$locale] = $processed;
-            } elseif ($isPatch) {
+            } else {
                 unset($base[$locale]);
             }
 
@@ -174,7 +221,7 @@ abstract class AbstractTranslatableHandler implements ContentCollectionHandler
                 }
                 if (is_string($text)) {
                     $processed = $transform($text);
-                    if ($processed !== null) {
+                    if ($processed !== null && trim($processed) !== '') {
                         $base[$lang] = $processed;
                     } else {
                         unset($base[$lang]);
@@ -184,6 +231,24 @@ abstract class AbstractTranslatableHandler implements ContentCollectionHandler
         }
 
         return $base;
+    }
+
+    /**
+     * Garantiza que tras el saneamiento quede al menos una traducción no vacía.
+     *
+     * @param  array<string, string>  $translations
+     */
+    protected function assertNonEmptyTranslations(array $translations, string $field, string $message): void
+    {
+        foreach ($translations as $text) {
+            if (is_string($text) && trim($text) !== '') {
+                return;
+            }
+        }
+
+        throw ValidationException::withMessages([
+            $field => [$message],
+        ]);
     }
 
     /**
@@ -261,15 +326,27 @@ abstract class AbstractTranslatableHandler implements ContentCollectionHandler
     }
 
     /**
-     * Normaliza una fecha ISO 8601 a UTC.
+     * Convierte una fecha entrante ISO 8601 a la zona horaria configurada de la aplicación
+     * (`Europe/Madrid`) para persistir y comparar sin desfase frente a columnas
+     * PostgreSQL `TIMESTAMP WITHOUT TIME ZONE`.
      */
-    protected function parseUtcDate(mixed $value): ?Carbon
+    protected function parseAppDate(mixed $value): ?Carbon
     {
         if (! is_string($value) || trim($value) === '') {
             return null;
         }
 
-        return Carbon::parse($value)->utc();
+        $appTimezone = (string) config('app.timezone', 'Europe/Madrid');
+
+        return Carbon::parse($value, $appTimezone)->setTimezone($appTimezone);
+    }
+
+    /**
+     * Serializa una fecha del modelo a ISO 8601 en UTC sin mutar la instancia Carbon original.
+     */
+    protected function formatIsoUtc(?Carbon $date): ?string
+    {
+        return $date?->copy()->utc()->toISOString();
     }
 
     /**
@@ -282,11 +359,11 @@ abstract class AbstractTranslatableHandler implements ContentCollectionHandler
     {
         $dirty = false;
         if (array_key_exists('created_at', $rawInput) && ! empty($validated['created_at'])) {
-            $record->created_at = $this->parseUtcDate($validated['created_at']);
+            $record->created_at = $this->parseAppDate($validated['created_at']);
             $dirty = true;
         }
         if (array_key_exists('updated_at', $rawInput) && ! empty($validated['updated_at'])) {
-            $record->updated_at = $this->parseUtcDate($validated['updated_at']);
+            $record->updated_at = $this->parseAppDate($validated['updated_at']);
             $dirty = true;
         }
 
@@ -340,28 +417,52 @@ abstract class AbstractTranslatableHandler implements ContentCollectionHandler
 
     /**
      * Aplica campos SEO (`seo.title`, `seo.description`, `seo.keywords`) preservando
-     * subclaves omitidas en `PATCH`.
+     * subclaves omitidas en `PATCH`, reemplazando completamente en `PUT` y soportando `"seo": null`.
      *
      * @param  array<string, mixed>  $validated
      * @param  array<string, mixed>  $rawInput
      */
     protected function applySeoFields(Model $record, array $validated, array $rawInput, string $locale, bool $isPatch): void
     {
-        if (! array_key_exists('seo', $rawInput)) {
-            return;
-        }
-
-        $seoRaw = is_array($rawInput['seo'] ?? null) ? $rawInput['seo'] : [];
-        $seoVal = is_array($validated['seo'] ?? null) ? $validated['seo'] : [];
-
         $map = [
             'title' => 'seo_title',
             'description' => 'seo_description',
             'keywords' => 'seo_keywords',
         ];
 
+        if (! array_key_exists('seo', $rawInput)) {
+            if (! $isPatch) {
+                foreach ($map as $attribute) {
+                    $record->replaceTranslations($attribute, []);
+                }
+            }
+
+            return;
+        }
+
+        if ($rawInput['seo'] === null || ($validated['seo'] ?? null) === null) {
+            foreach ($map as $attribute) {
+                if ($isPatch) {
+                    $existing = method_exists($record, 'getTranslations') ? $record->getTranslations($attribute) : [];
+                    unset($existing[$locale]);
+                    $record->replaceTranslations($attribute, $existing);
+                } else {
+                    $record->replaceTranslations($attribute, []);
+                }
+            }
+
+            return;
+        }
+
+        $seoRaw = is_array($rawInput['seo']) ? $rawInput['seo'] : [];
+        $seoVal = is_array($validated['seo']) ? $validated['seo'] : [];
+
         foreach ($map as $inputKey => $attribute) {
             if (! array_key_exists($inputKey, $seoRaw)) {
+                if (! $isPatch) {
+                    $record->replaceTranslations($attribute, []);
+                }
+
                 continue;
             }
 
@@ -371,9 +472,9 @@ abstract class AbstractTranslatableHandler implements ContentCollectionHandler
             if ($incoming === null) {
                 if ($isPatch) {
                     unset($existing[$locale]);
-                    $record->setTranslations($attribute, $existing);
+                    $record->replaceTranslations($attribute, $existing);
                 } else {
-                    $record->setTranslations($attribute, []);
+                    $record->replaceTranslations($attribute, []);
                 }
 
                 continue;
@@ -386,7 +487,7 @@ abstract class AbstractTranslatableHandler implements ContentCollectionHandler
                 isPatch: $isPatch,
                 transform: fn (string $v): ?string => $this->sanitizer->sanitizePlainEditorialText($v),
             );
-            $record->setTranslations($attribute, $merged);
+            $record->replaceTranslations($attribute, $merged);
         }
     }
 }

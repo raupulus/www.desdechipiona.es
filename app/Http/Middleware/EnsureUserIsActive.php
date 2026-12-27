@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Auth\TokenAbilities;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,11 +24,14 @@ class EnsureUserIsActive
 
         if ($user && (! $user->is_active || $user->trashed())) {
             if ($request->expectsJson() || $request->is('api/*')) {
-                $user->currentAccessToken()?->delete();
+                TokenAbilities::currentToken($user)?->delete();
 
-                return response()->json([
-                    'message' => __('messages.account_deactivated'),
-                ], 403);
+                $payload = ['message' => __('messages.account_deactivated')];
+                if ($request->is('api/v1/content', 'api/v1/content/*')) {
+                    $payload = ['success' => false] + $payload;
+                }
+
+                return response()->json($payload, 403);
             }
 
             Auth::guard('web')->logout();

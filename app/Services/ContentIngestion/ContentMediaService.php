@@ -4,19 +4,23 @@ declare(strict_types=1);
 
 namespace App\Services\ContentIngestion;
 
+use App\Support\Storage\MediaReferenceChecker;
+use GdImage;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Imagick;
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 /**
  * Servicio de ingesta multimedia para la API de contenidos.
  *
- * Valida formatos seguros (JPEG, PNG, WebP — bloqueando SVG), protege contra bombas
- * de píxeles, elimina metadatos EXIF y almacena obligatoriamente en formato `.webp`
- * dentro de `Storage::disk('public')`.
+ * Valida formatos seguros (JPEG, PNG, WebP — bloqueando SVG), valida correspondencia
+ * entre tipo binario (`IMAGETYPE_*`) y MIME, protege contra bombas de píxeles, elimina
+ * metadatos EXIF y almacena obligatoriamente re-codificado en formato `.webp` dentro
+ * de `Storage::disk('public')`.
  */
 class ContentMediaService
 {
@@ -25,6 +29,13 @@ class ContentMediaService
         'image/jpeg',
         'image/png',
         'image/webp',
+    ];
+
+    /** @var array<int, string> Mapa estricto de constantes IMAGETYPE_* a MIME permitido */
+    private const ALLOWED_IMAGE_TYPES = [
+        IMAGETYPE_JPEG => 'image/jpeg',
+        IMAGETYPE_PNG => 'image/png',
+        IMAGETYPE_WEBP => 'image/webp',
     ];
 
     /**
@@ -36,6 +47,7 @@ class ContentMediaService
      * @return array<string, mixed> Metadatos del archivo WebP almacenado
      *
      * @throws InvalidArgumentException Si la imagen es inválida o supera los límites de seguridad
+     * @throws RuntimeException Si falla el almacenamiento en disco
      */
     public function storeUploadedImage(
         UploadedFile $uploadedFile,
@@ -59,6 +71,11 @@ class ContentMediaService
         $imageInfo = @getimagesize($realPath);
         if (! is_array($imageInfo) || empty($imageInfo[0]) || empty($imageInfo[1])) {
             throw new InvalidArgumentException('El archivo no es una imagen raster válida.');
+        }
+
+        $imageType = (int) ($imageInfo[2] ?? 0);
+        if (! isset(self::ALLOWED_IMAGE_TYPES[$imageType]) || self::ALLOWED_IMAGE_TYPES[$imageType] !== $detectedMime) {
+            throw new InvalidArgumentException('El formato binario de la imagen no coincide con el tipo MIME detectado.');
         }
 
         $width = (int) $imageInfo[0];
@@ -90,10 +107,13 @@ class ContentMediaService
         $fileName = $baseName.'-'.Str::lower(Str::random(10)).'.webp';
         $relativePath = $targetDir.'/'.$fileName;
 
-        [$webpBinary, $finalWidth, $finalHeight] = $this->convertToWebp($realPath, $detectedMime, $width, $height);
+        [$webpBinary, $finalWidth, $finalHeight] = $this->convertToWebp($realPath, $detectedMime, $maxPixels);
 
         $disk = (string) config('content_ingestion.media.disk', 'public');
-        Storage::disk($disk)->put($relativePath, $webpBinary);
+        $stored = Storage::disk($disk)->put($relativePath, $webpBinary);
+        if ($stored !== true) {
+            throw new RuntimeException('No se pudo almacenar la imagen WebP en el disco público.');
+        }
 
         return [
             'path' => $relativePath,
@@ -110,6 +130,14 @@ class ContentMediaService
     }
 
     /**
+     * Comprueba si una ruta de imagen relativa sigue referenciada por algún contenido en BD.
+     */
+    public function isReferenced(string $relativePath): bool
+    {
+        return MediaReferenceChecker::isReferenced($relativePath);
+    }
+
+    /**
      * Elimina un archivo WebP previamente subido del disco público.
      */
     public function deleteByPath(string $relativePath): bool
@@ -120,20 +148,33 @@ class ContentMediaService
     }
 
     /**
-     * Convierte una imagen raster segura a WebP eliminando metadatos EXIF.
+     * Convierte obligatoriamente una imagen raster segura a WebP eliminando metadatos EXIF
+     * (sin passthrough de WebP crudo).
      *
      * @return array{0: string, 1: int, 2: int} [binario WebP, ancho final, alto final]
      */
-    private function convertToWebp(string $sourcePath, string $mimeType, int $fallbackWidth, int $fallbackHeight): array
+    private function convertToWebp(string $sourcePath, string $mimeType, int $maxPixels): array
     {
         $quality = max(10, min(100, (int) config('content_ingestion.media.webp_quality', 84)));
 
         if (class_exists(Imagick::class)) {
+            $coderPrefix = match ($mimeType) {
+                'image/jpeg' => 'jpeg',
+                'image/png' => 'png',
+                'image/webp' => 'webp',
+                default => throw new InvalidArgumentException('Formato MIME no permitido.'),
+            };
+
+            $imagick = new Imagick;
+
             try {
-                $imagick = new Imagick;
                 $imagick->setResourceLimit(Imagick::RESOURCETYPE_MEMORY, 128 * 1024 * 1024);
                 $imagick->setResourceLimit(Imagick::RESOURCETYPE_MAP, 256 * 1024 * 1024);
-                $imagick->readImage($sourcePath);
+                $imagick->setResourceLimit(Imagick::RESOURCETYPE_DISK, 256 * 1024 * 1024);
+                $imagick->setResourceLimit(Imagick::RESOURCETYPE_AREA, $maxPixels);
+                $imagick->setResourceLimit(Imagick::RESOURCETYPE_TIME, 15);
+
+                $imagick->readImage($coderPrefix.':'.$sourcePath.'[0]');
                 $imagick->setIteratorIndex(0);
                 $imagick->autoOrient();
                 $imagick->stripImage();
@@ -143,16 +184,19 @@ class ContentMediaService
                 $finalWidth = (int) $imagick->getImageWidth();
                 $finalHeight = (int) $imagick->getImageHeight();
                 $blob = $imagick->getImageBlob();
-                $imagick->clear();
-                $imagick->destroy();
 
                 if ($blob === '') {
                     throw new InvalidArgumentException('No se pudo generar el binario WebP.');
                 }
 
                 return [$blob, $finalWidth, $finalHeight];
+            } catch (InvalidArgumentException $e) {
+                throw $e;
             } catch (Throwable $e) {
                 throw new InvalidArgumentException('Error al procesar la imagen con Imagick: '.$e->getMessage(), 0, $e);
+            } finally {
+                $imagick->clear();
+                $imagick->destroy();
             }
         }
 
@@ -164,8 +208,12 @@ class ContentMediaService
                 default => false,
             };
 
-            if ($resource === false) {
+            if (! $resource instanceof GdImage) {
                 throw new InvalidArgumentException('No se pudo decodificar la imagen con GD.');
+            }
+
+            if ($mimeType === 'image/jpeg') {
+                $resource = $this->applyGdExifOrientation($resource, $sourcePath);
             }
 
             if (function_exists('imagepalettetotruecolor')) {
@@ -175,26 +223,43 @@ class ContentMediaService
             imagesavealpha($resource, true);
 
             ob_start();
-            imagewebp($resource, null, $quality);
+            $encoded = imagewebp($resource, null, $quality);
             $blob = (string) ob_get_clean();
             $finalWidth = imagesx($resource);
             $finalHeight = imagesy($resource);
-            imagedestroy($resource);
+            unset($resource);
 
-            if ($blob === '') {
+            if ($encoded === false || $blob === '') {
                 throw new InvalidArgumentException('No se pudo codificar la imagen a WebP.');
             }
 
             return [$blob, $finalWidth, $finalHeight];
         }
 
-        if ($mimeType === 'image/webp') {
-            $blob = file_get_contents($sourcePath);
-            if ($blob !== false && $blob !== '') {
-                return [$blob, $fallbackWidth, $fallbackHeight];
-            }
+        throw new InvalidArgumentException('El servidor no dispone de soporte Imagick/GD para convertir la imagen a WebP.');
+    }
+
+    /**
+     * Aplica la rotación/volteo según orientación EXIF en imágenes JPEG procesadas con GD.
+     */
+    private function applyGdExifOrientation(GdImage $image, string $sourcePath): GdImage
+    {
+        if (! function_exists('exif_read_data')) {
+            return $image;
         }
 
-        throw new InvalidArgumentException('El servidor no dispone de soporte Imagick/GD para convertir la imagen a WebP.');
+        $exif = @exif_read_data($sourcePath);
+        $orientation = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
+
+        return match ($orientation) {
+            2 => tap($image, static fn (GdImage $img) => imageflip($img, IMG_FLIP_HORIZONTAL)),
+            3 => imagerotate($image, 180, 0) ?: $image,
+            4 => tap($image, static fn (GdImage $img) => imageflip($img, IMG_FLIP_VERTICAL)),
+            5 => tap(imagerotate($image, -90, 0) ?: $image, static fn (GdImage $img) => imageflip($img, IMG_FLIP_HORIZONTAL)),
+            6 => imagerotate($image, -90, 0) ?: $image,
+            7 => tap(imagerotate($image, 90, 0) ?: $image, static fn (GdImage $img) => imageflip($img, IMG_FLIP_HORIZONTAL)),
+            8 => imagerotate($image, 90, 0) ?: $image,
+            default => $image,
+        };
     }
 }

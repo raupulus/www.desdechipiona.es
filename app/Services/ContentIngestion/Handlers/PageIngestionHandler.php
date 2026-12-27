@@ -18,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Handler de ingesta para páginas enciclopédicas y fichas patrimoniales (`App\Models\Page`).
@@ -82,15 +83,14 @@ class PageIngestionHandler extends AbstractTranslatableHandler
         $eraValues = array_map(static fn (HistoricalEra $c): string => $c->value, HistoricalEra::cases());
         $evidenceValues = array_map(static fn (EvidenceLevel $c): string => $c->value, EvidenceLevel::cases());
 
-        $specific = [
+        $specific = array_merge([
             'content_group' => ['nullable', 'string', Rule::in($groupValues)],
             'historical_era' => ['nullable', 'string', Rule::in($eraValues)],
-            'period_label' => ['nullable', 'string', 'max:150'],
+            'period_label' => ['nullable', 'string', 'max:120'],
             'year_start' => ['nullable', 'integer', 'between:-32000,32000'],
             'year_end' => ['nullable', 'integer', 'between:-32000,32000'],
             'evidence_level' => ['nullable', 'string', Rule::in($evidenceValues)],
             'evidence_note' => ['nullable', new TranslatableString(maxLength: 2000)],
-            'source_references' => ['nullable', 'array', 'max:100'],
             'social_image' => ['nullable', 'string', 'max:500', new ValidPublicWebpPath],
             'youtube_url' => ['nullable', 'string', 'max:255', 'regex:'.YouTubeUrl::VALIDATION_REGEX],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
@@ -98,7 +98,7 @@ class PageIngestionHandler extends AbstractTranslatableHandler
             'location_name' => ['nullable', 'string', 'max:255'],
             'related_pages' => ['nullable', 'array', 'max:30'],
             'related_pages.*' => ['string', 'max:255', Rule::exists('pages', 'slug')->whereNull('deleted_at')],
-        ];
+        ], $this->sourceReferenceValidationRules());
 
         $extraRules = [];
         foreach ($specific as $field => $rules) {
@@ -160,8 +160,10 @@ class PageIngestionHandler extends AbstractTranslatableHandler
             $page->slug = (string) $validated['slug'];
             $page->user_id = $actor->id;
             $page->status = ContentStatus::from((string) ($validated['status'] ?? ContentStatus::Draft->value));
-            $page->is_active = array_key_exists('is_active', $rawInput) ? (bool) $validated['is_active'] : true;
-            $page->featured = array_key_exists('featured', $rawInput) ? (bool) $validated['featured'] : false;
+            $page->content_group = ContentGroup::Historia;
+            $page->evidence_level = EvidenceLevel::Consolidated;
+            $page->is_active = ($validated['is_active'] ?? null) !== null ? (bool) $validated['is_active'] : true;
+            $page->featured = ($validated['featured'] ?? null) !== null ? (bool) $validated['featured'] : false;
 
             $this->hydratePage($page, $validated, $rawInput, isPatch: false);
             $page->save();
@@ -183,14 +185,18 @@ class PageIngestionHandler extends AbstractTranslatableHandler
         $page = $record;
 
         return DB::transaction(function () use ($page, $validated, $rawInput, $isPatch): Page {
-            if (array_key_exists('status', $rawInput) && $validated['status'] !== null) {
+            if (array_key_exists('status', $rawInput) && ($validated['status'] ?? null) !== null) {
                 $page->status = ContentStatus::from((string) $validated['status']);
             }
-            if (array_key_exists('is_active', $rawInput) && $validated['is_active'] !== null) {
+            if (array_key_exists('is_active', $rawInput) && ($validated['is_active'] ?? null) !== null) {
                 $page->is_active = (bool) $validated['is_active'];
+            } elseif (! $isPatch) {
+                $page->is_active = true;
             }
-            if (array_key_exists('featured', $rawInput) && $validated['featured'] !== null) {
+            if (array_key_exists('featured', $rawInput) && ($validated['featured'] ?? null) !== null) {
                 $page->featured = (bool) $validated['featured'];
+            } elseif (! $isPatch) {
+                $page->featured = false;
             }
 
             $this->hydratePage($page, $validated, $rawInput, isPatch: $isPatch);
@@ -237,9 +243,9 @@ class PageIngestionHandler extends AbstractTranslatableHandler
             'is_active' => (bool) $page->is_active,
             'featured' => (bool) $page->featured,
             'public_url' => route('pages.show', ['slug' => $page->slug]),
-            'published_at' => $page->published_at?->utc()->toISOString(),
-            'created_at' => $page->created_at?->utc()->toISOString(),
-            'updated_at' => $page->updated_at?->utc()->toISOString(),
+            'published_at' => $this->formatIsoUtc($page->published_at),
+            'created_at' => $this->formatIsoUtc($page->created_at),
+            'updated_at' => $this->formatIsoUtc($page->updated_at),
         ];
     }
 
@@ -295,9 +301,9 @@ class PageIngestionHandler extends AbstractTranslatableHandler
                 'description' => $page->getTranslations('seo_description'),
                 'keywords' => $page->getTranslations('seo_keywords'),
             ],
-            'published_at' => $page->published_at?->utc()->toISOString(),
-            'created_at' => $page->created_at?->utc()->toISOString(),
-            'updated_at' => $page->updated_at?->utc()->toISOString(),
+            'published_at' => $this->formatIsoUtc($page->published_at),
+            'created_at' => $this->formatIsoUtc($page->created_at),
+            'updated_at' => $this->formatIsoUtc($page->updated_at),
         ];
     }
 
@@ -312,13 +318,15 @@ class PageIngestionHandler extends AbstractTranslatableHandler
         $locale = $this->resolveLocale($validated);
 
         if (array_key_exists('title', $rawInput) && isset($validated['title'])) {
-            $page->setTranslations('title', $this->mergeTranslatableValue(
+            $titles = $this->mergeTranslatableValue(
                 existing: $page->getTranslations('title'),
                 incoming: $validated['title'],
                 locale: $locale,
                 isPatch: $isPatch,
                 transform: fn (string $v): ?string => $this->sanitizer->sanitizePlainEditorialText($v),
-            ));
+            );
+            $this->assertNonEmptyTranslations($titles, 'title', 'El título no puede quedar vacío tras el saneamiento.');
+            $page->replaceTranslations('title', $titles);
         }
 
         if (array_key_exists('excerpt', $rawInput) || array_key_exists('description', $rawInput)) {
@@ -329,9 +337,9 @@ class PageIngestionHandler extends AbstractTranslatableHandler
             if ($incomingExcerpt === null) {
                 $existing = $page->getTranslations('excerpt');
                 unset($existing[$locale]);
-                $page->setTranslations('excerpt', $isPatch ? $existing : []);
+                $page->replaceTranslations('excerpt', $isPatch ? $existing : []);
             } else {
-                $page->setTranslations('excerpt', $this->mergeTranslatableValue(
+                $page->replaceTranslations('excerpt', $this->mergeTranslatableValue(
                     existing: $page->getTranslations('excerpt'),
                     incoming: $incomingExcerpt,
                     locale: $locale,
@@ -339,16 +347,20 @@ class PageIngestionHandler extends AbstractTranslatableHandler
                     transform: fn (string $v): ?string => $this->sanitizer->sanitizePlainEditorialText($v),
                 ));
             }
+        } elseif (! $isPatch) {
+            $page->replaceTranslations('excerpt', []);
         }
 
         if (array_key_exists('content', $rawInput) && isset($validated['content'])) {
-            $page->setTranslations('content', $this->mergeTranslatableValue(
+            $contents = $this->mergeTranslatableValue(
                 existing: $page->getTranslations('content'),
                 incoming: $validated['content'],
                 locale: $locale,
                 isPatch: $isPatch,
                 transform: fn (string $v): string => $this->sanitizer->sanitizeBody($v, applyEditorialCleanup: true),
-            ));
+            );
+            $this->assertNonEmptyTranslations($contents, 'content', 'El contenido no puede quedar vacío tras el saneamiento.');
+            $page->replaceTranslations('content', $contents);
         }
 
         [$hasEvidenceNote, $evidenceNote] = $this->extractField($validated, $rawInput, 'evidence_note');
@@ -356,9 +368,9 @@ class PageIngestionHandler extends AbstractTranslatableHandler
             if ($evidenceNote === null) {
                 $existing = $page->getTranslations('evidence_note');
                 unset($existing[$locale]);
-                $page->setTranslations('evidence_note', $isPatch ? $existing : []);
+                $page->replaceTranslations('evidence_note', $isPatch ? $existing : []);
             } else {
-                $page->setTranslations('evidence_note', $this->mergeTranslatableValue(
+                $page->replaceTranslations('evidence_note', $this->mergeTranslatableValue(
                     existing: $page->getTranslations('evidence_note'),
                     incoming: $evidenceNote,
                     locale: $locale,
@@ -366,76 +378,117 @@ class PageIngestionHandler extends AbstractTranslatableHandler
                     transform: fn (string $v): ?string => $this->sanitizer->sanitizePlainEditorialText($v),
                 ));
             }
+        } elseif (! $isPatch) {
+            $page->replaceTranslations('evidence_note', []);
         }
 
         if (array_key_exists('image', $rawInput) || array_key_exists('cover_path', $rawInput)) {
             $page->image = array_key_exists('image', $rawInput)
                 ? ($validated['image'] ?? null)
                 : ($validated['cover_path'] ?? null);
+        } elseif (! $isPatch) {
+            $page->image = null;
         }
 
         [$hasSocial, $socialImage] = $this->extractField($validated, $rawInput, 'social_image');
         if ($hasSocial) {
             $page->social_image = is_string($socialImage) ? $socialImage : null;
+        } elseif (! $isPatch) {
+            $page->social_image = null;
         }
 
         [$hasYt, $ytUrl] = $this->extractField($validated, $rawInput, 'youtube_url');
         if ($hasYt) {
             $page->youtube_url = is_string($ytUrl) ? YouTubeUrl::normalize($ytUrl) : null;
+        } elseif (! $isPatch) {
+            $page->youtube_url = null;
         }
 
+        // Columnas NOT NULL en PostgreSQL: nunca asignar null
         [$hasGroup, $group] = $this->extractField($validated, $rawInput, 'content_group');
-        if ($hasGroup) {
-            $page->content_group = is_string($group) ? ContentGroup::from($group) : null;
+        if ($hasGroup && is_string($group)) {
+            $page->content_group = ContentGroup::from($group);
+        } elseif (! $isPatch) {
+            $page->content_group = ContentGroup::Historia;
         }
 
         [$hasEra, $era] = $this->extractField($validated, $rawInput, 'historical_era');
         if ($hasEra) {
             $page->historical_era = is_string($era) ? HistoricalEra::from($era) : null;
+        } elseif (! $isPatch) {
+            $page->historical_era = null;
         }
 
         [$hasPeriod, $period] = $this->extractField($validated, $rawInput, 'period_label');
         if ($hasPeriod) {
             $page->period_label = is_string($period) ? $this->sanitizer->sanitizePlainEditorialText($period) : null;
+        } elseif (! $isPatch) {
+            $page->period_label = null;
         }
 
         [$hasYearStart, $yearStart] = $this->extractField($validated, $rawInput, 'year_start');
-        if ($hasYearStart) {
-            $page->year_start = $yearStart !== null ? (int) $yearStart : null;
-        }
+        $effectiveYearStart = $hasYearStart
+            ? ($yearStart !== null ? (int) $yearStart : null)
+            : ($isPatch ? $page->year_start : null);
 
         [$hasYearEnd, $yearEnd] = $this->extractField($validated, $rawInput, 'year_end');
-        if ($hasYearEnd) {
-            $page->year_end = $yearEnd !== null ? (int) $yearEnd : null;
+        $effectiveYearEnd = $hasYearEnd
+            ? ($yearEnd !== null ? (int) $yearEnd : null)
+            : ($isPatch ? $page->year_end : null);
+
+        if ($effectiveYearStart !== null && $effectiveYearEnd !== null && $effectiveYearEnd < $effectiveYearStart) {
+            throw ValidationException::withMessages([
+                'year_end' => ['El año de fin no puede ser anterior al año de inicio.'],
+            ]);
         }
 
+        if ($hasYearStart || ! $isPatch) {
+            $page->year_start = $effectiveYearStart;
+        }
+        if ($hasYearEnd || ! $isPatch) {
+            $page->year_end = $effectiveYearEnd;
+        }
+
+        // Columna NOT NULL en PostgreSQL: nunca asignar null
         [$hasEvidenceLevel, $evidenceLevel] = $this->extractField($validated, $rawInput, 'evidence_level');
-        if ($hasEvidenceLevel) {
-            $page->evidence_level = is_string($evidenceLevel) ? EvidenceLevel::from($evidenceLevel) : null;
+        if ($hasEvidenceLevel && is_string($evidenceLevel)) {
+            $page->evidence_level = EvidenceLevel::from($evidenceLevel);
+        } elseif (! $isPatch) {
+            $page->evidence_level = EvidenceLevel::Consolidated;
         }
 
         [$hasRefs, $refs] = $this->extractField($validated, $rawInput, 'source_references');
         if ($hasRefs) {
             $page->source_references = $this->sanitizer->sanitizeSourceReferences(is_array($refs) ? $refs : null);
+        } elseif (! $isPatch) {
+            $page->source_references = null;
         }
 
         [$hasLat, $lat] = $this->extractField($validated, $rawInput, 'latitude');
         if ($hasLat) {
             $page->latitude = $lat !== null ? (float) $lat : null;
+        } elseif (! $isPatch) {
+            $page->latitude = null;
         }
 
         [$hasLng, $lng] = $this->extractField($validated, $rawInput, 'longitude');
         if ($hasLng) {
             $page->longitude = $lng !== null ? (float) $lng : null;
+        } elseif (! $isPatch) {
+            $page->longitude = null;
         }
 
         [$hasLoc, $loc] = $this->extractField($validated, $rawInput, 'location_name');
         if ($hasLoc) {
             $page->location_name = is_string($loc) ? $this->sanitizer->sanitizePlainEditorialText($loc) : null;
+        } elseif (! $isPatch) {
+            $page->location_name = null;
         }
 
         if (array_key_exists('published_at', $rawInput)) {
-            $page->published_at = $this->parseUtcDate($validated['published_at'] ?? null);
+            $page->published_at = $this->parseAppDate($validated['published_at'] ?? null);
+        } elseif (! $isPatch) {
+            $page->published_at = null;
         }
 
         $this->applySeoFields($page, $validated, $rawInput, $locale, $isPatch);

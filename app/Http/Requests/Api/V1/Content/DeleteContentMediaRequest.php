@@ -4,20 +4,24 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api\V1\Content;
 
+use App\Models\User;
 use App\Rules\ValidPublicWebpPath;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * Validación para eliminar un archivo WebP subido vía API (`/api/v1/content/media`).
+ * Validación y autorización para eliminar un archivo WebP subido vía API (`/api/v1/content/media`).
+ * Coherente con las Policies editoriales de la plataforma, solo `superadmin` puede borrar medios.
  */
 class DeleteContentMediaRequest extends FormRequest
 {
     /**
-     * La autorización administrativa la garantiza el middleware de la ruta.
+     * Solo los usuarios con rol SuperAdmin pueden eliminar archivos multimedia del disco público.
      */
     public function authorize(): bool
     {
-        return true;
+        $user = $this->user();
+
+        return $user instanceof User && $user->isSuperAdmin();
     }
 
     /**

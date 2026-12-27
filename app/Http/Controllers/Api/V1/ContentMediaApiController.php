@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Requests\Api\V1\Content\DeleteContentMediaRequest;
 use App\Http\Requests\Api\V1\Content\UploadContentMediaRequest;
+use App\Models\User;
 use App\Services\ContentIngestion\ContentMediaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\UploadedFile;
@@ -58,14 +59,28 @@ class ContentMediaApiController extends BaseIngestionApiController
 
     /**
      * Elimina del almacenamiento público un archivo `.webp` previamente subido.
+     * Requiere rol `superadmin` y comprueba integridad referencial antes de eliminar (`409` si está en uso).
      *
      * @response 204 scenario="Archivo eliminado" {}
+     * @response 403 scenario="Sin permisos (Admin intentando eliminar)" {"success":false,"message":"No tienes permisos para realizar esta acción."}
+     * @response 409 scenario="Imagen referenciada en contenidos" {"success":false,"message":"No se puede eliminar la imagen porque sigue referenciada en contenidos publicados o en borrador."}
      * @response 422 scenario="Ruta inválida o inexistente" {"success":false,"message":"The path field is invalid.","errors":{"path":["La imagen indicada no existe en el almacenamiento público."]}}
      */
     public function destroy(DeleteContentMediaRequest $request): JsonResponse
     {
+        $actor = $request->user();
+        if (! $actor instanceof User || ! $actor->isSuperAdmin()) {
+            return $this->forbiddenResponse();
+        }
+
         $validated = $request->validated();
-        $this->mediaService->deleteByPath((string) $validated['path']);
+        $path = trim((string) $validated['path']);
+
+        if ($this->mediaService->isReferenced($path)) {
+            return $this->conflictResponse(__('messages.api_media_in_use'));
+        }
+
+        $this->mediaService->deleteByPath($path);
 
         return $this->deletedResponse();
     }

@@ -32,7 +32,8 @@ class ApiToken extends PersonalAccessToken
 
     /**
      * Devuelve el nombre del usuario propietario sin disparar consultas N+1
-     * cuando la relación `tokenable` está precargada.
+     * cuando la relación `tokenable` está precargada, con fallback a `User::withTrashed()`
+     * si el propietario fue eliminado lógicamente y la relación precargada llegó como `null`.
      */
     public function getUserNameAttribute(): ?string
     {
@@ -43,7 +44,9 @@ class ApiToken extends PersonalAccessToken
         if ($this->relationLoaded('tokenable')) {
             $owner = $this->getRelation('tokenable');
 
-            return $owner instanceof User ? $owner->name : null;
+            if ($owner instanceof User) {
+                return $owner->name;
+            }
         }
 
         return User::withTrashed()->whereKey($this->tokenable_id)->value('name');

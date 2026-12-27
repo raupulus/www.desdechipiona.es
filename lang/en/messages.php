@@ -267,6 +267,9 @@ return [
     'api_content_conflict' => 'A content entry with that slug already exists in this collection (including trashed entries).',
     'api_media_uploaded' => 'Image uploaded and converted to WebP successfully.',
     'api_media_invalid' => 'The uploaded image is not an allowed safe format or exceeds the configured limits.',
+    'api_media_in_use' => 'The image cannot be deleted because it is still referenced by existing content.',
+    'api_method_not_allowed' => 'The HTTP method is not allowed for this endpoint.',
+    'api_too_many_requests' => 'Too many requests. Please try again later.',
     'confirm_password' => 'Confirm password',
     'welcome_subject' => 'Welcome to Desde Chipiona',
 
