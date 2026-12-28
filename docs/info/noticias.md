@@ -1,6 +1,6 @@
 # Módulo de Noticias y Hallazgos Documentales (`news`)
 
-*Última actualización: 2026-11-03*
+*Última actualización: 2026-12-28*
 
 ## 1. Resumen del Módulo
 Gestiona en un CRUD independiente al de páginas enciclopédicas las noticias, novedades editoriales y nuevos legajos documentales de **Desde Chipiona**, con soporte de Markdown, nivel de evidencia, coordenadas GPS, vídeo de YouTube, páginas enlazadas y sugerencias de corrección.
@@ -38,8 +38,8 @@ Gestiona en un CRUD independiente al de páginas enciclopédicas las noticias, n
 - `comments(): MorphMany<Comment>`
 
 ## 5. Rutas Web
-- `GET /news` (`news.index`)
-- `GET /news/{slug}` (`news.show`)
+- `GET /news` (`news.index`): Listado paginado (9 por página) ordenado cronológicamente por `published_at DESC, id DESC` (las más recientes primero, sin anteponer destacadas antiguas), con filtros `?q=` y `?category=`.
+- `GET /news/{slug}` (`news.show`): Detalle completo de una noticia publicada y activa.
 
 ## 6. Configuración en Filament (`/admin`)
 - **Resource**: `App\Filament\Admin\Resources\NewsResource`

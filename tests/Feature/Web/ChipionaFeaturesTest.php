@@ -167,6 +167,37 @@ class ChipionaFeaturesTest extends TestCase
             ->assertSee('Digitalizado el legajo de la Carta Puebla');
     }
 
+    public function test_news_index_orders_strictly_by_newest_published_at_even_when_older_news_are_featured(): void
+    {
+        News::factory()->published()->create([
+            'slug' => 'noticia-antigua-destacada',
+            'title' => ['es' => 'Noticia antigua destacada', 'en' => 'Older featured news'],
+            'featured' => true,
+            'published_at' => now()->subDays(30),
+        ]);
+
+        News::factory()->published()->create([
+            'slug' => 'noticia-reciente-normal',
+            'title' => ['es' => 'Noticia reciente de hoy', 'en' => 'Recent news today'],
+            'featured' => false,
+            'published_at' => now(),
+        ]);
+
+        $this->withSession(['locale' => 'es'])
+            ->get(route('news.index'))
+            ->assertOk()
+            ->assertSeeInOrder([
+                'Noticia reciente de hoy',
+                'Noticia antigua destacada',
+            ]);
+
+        $this->withSession(['locale' => 'es'])
+            ->get(route('news.index', ['category' => 'historia']))
+            ->assertOk()
+            ->assertSee('name="category" value="historia"', false)
+            ->assertSee(__('messages.clear_filters'));
+    }
+
     public function test_unauthenticated_visitor_cannot_submit_proverb_suggestion_correction_or_comment(): void
     {
         $page = Page::factory()->published()->create(['slug' => 'corrales-de-pesca']);

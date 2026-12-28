@@ -21,8 +21,8 @@ class NewsController extends Controller
     {
         $query = News::publishedAndActive()
             ->with(['categories', 'relatedPages' => fn ($q) => $q->publishedAndActive()])
-            ->orderByDesc('featured')
-            ->orderByDesc('published_at');
+            ->orderByDesc('published_at')
+            ->orderByDesc('id');
 
         $search = mb_substr(trim((string) $request->query('q', '')), 0, 120);
         if ($search !== '') {

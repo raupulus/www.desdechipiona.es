@@ -48,6 +48,7 @@ class HomeController extends Controller
         $latestNews = News::publishedAndActive()
             ->with(['categories:id,slug,name', 'relatedPages:id,slug,title'])
             ->orderByDesc('published_at')
+            ->orderByDesc('id')
             ->limit(3)
             ->get();
 
