@@ -129,4 +129,14 @@ class AuditWave1SecurityTest extends TestCase
             @unlink($symlinkPath);
         }
     }
+
+    public function test_web_csp_frame_src_allows_google_maps_embeds(): void
+    {
+        $response = $this->get(route('home'));
+        $response->assertOk();
+
+        $csp = (string) $response->headers->get('Content-Security-Policy');
+        $this->assertStringContainsString('https://maps.google.com', $csp);
+        $this->assertStringContainsString('https://www.google.com', $csp);
+    }
 }
