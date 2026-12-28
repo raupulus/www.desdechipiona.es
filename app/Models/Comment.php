@@ -32,6 +32,11 @@ class Comment extends Model
 {
     use HasFactory;
 
+    /** @var array<string, mixed> Valores por defecto seguros (pre-moderación obligatoria) */
+    protected $attributes = [
+        'is_approved' => false,
+    ];
+
     /** @var array<string> Campos asignables en masa */
     protected $fillable = [
         'commentable_type',

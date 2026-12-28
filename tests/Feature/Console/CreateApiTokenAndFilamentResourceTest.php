@@ -7,7 +7,6 @@ namespace Tests\Feature\Console;
 use App\Enums\Role;
 use App\Filament\Admin\Resources\ApiTokenResource;
 use App\Filament\Admin\Resources\ApiTokenResource\Pages\CreateApiToken;
-use App\Filament\Panel\Pages\ApiTokens as PanelApiTokens;
 use App\Models\ApiToken;
 use App\Models\User;
 use App\Support\Auth\TokenAbilities;
@@ -204,22 +203,9 @@ class CreateApiTokenAndFilamentResourceTest extends TestCase
         $this->assertFalse($admin->can('delete', $loadedOrphan));
     }
 
-    public function test_user_panel_api_tokens_page_issues_session_ability_instead_of_wildcard(): void
+    public function test_legacy_user_panel_redirects_to_admin(): void
     {
-        $user = User::factory()->create([
-            'role' => Role::Admin,
-            'is_active' => true,
-        ]);
-
-        $this->actingAs($user);
-
-        $page = new PanelApiTokens;
-        $page->tokenName = 'mi-panel-token';
-        $page->createToken();
-
-        $token = $user->tokens()->where('name', 'mi-panel-token')->first();
-        $this->assertNotNull($token);
-        $this->assertSame(TokenAbilities::forSession(), $token->abilities);
-        $this->assertNotContains('*', $token->abilities);
+        $this->get('/panel')->assertRedirect('/admin');
+        $this->get('/panel/api-tokens')->assertRedirect('/admin');
     }
 }

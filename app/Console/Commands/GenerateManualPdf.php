@@ -169,7 +169,7 @@ class GenerateManualPdf extends Command
     private function buildDocumentHtml(string $title, array $sectionsHtml): string
     {
         $date = now()->format('d/m/Y');
-        $appName = config('app.name', 'Skeleton Laravel Project');
+        $appName = config('app.name', 'Desde Chipiona');
 
         // Unir secciones con separador visual
         $contentHtml = implode("\n<div class=\"section-separator\"></div>\n", $sectionsHtml);

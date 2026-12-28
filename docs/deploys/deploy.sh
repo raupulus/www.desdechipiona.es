@@ -1,6 +1,6 @@
 #!/bin/bash
 # Script de despliegue en producción para Desde Chipiona (desdechipiona.es)
-# *Última actualización: 2026-11-04*
+# *Última actualización: 2026-12-28*
 # Uso: bash docs/deploys/deploy.sh
 # Requiere: git, composer, pnpm, php 8.5
 
@@ -28,12 +28,9 @@ pnpm run build
 # 5. Ejecutar migraciones pendientes
 php artisan migrate --force
 
-# 6. Limpiar y regenerar cachés
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
-php artisan event:cache
+# 6. Limpiar y regenerar cachés (Laravel + Filament)
 php artisan optimize
+php artisan filament:optimize
 
 # 7. Regenerar sitemap
 php artisan sitemap:generate

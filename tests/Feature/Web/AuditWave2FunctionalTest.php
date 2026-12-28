@@ -7,6 +7,7 @@ namespace Tests\Feature\Web;
 use App\Enums\ContentGroup;
 use App\Enums\EmailStatus;
 use App\Mail\GenericMail;
+use App\Models\Comment;
 use App\Models\News;
 use App\Models\Page;
 use App\Models\Setting;
@@ -125,5 +126,20 @@ class AuditWave2FunctionalTest extends TestCase
         $this->assertStringContainsString('<p>Hola</p>', $rendered);
         $this->assertStringNotContainsString('<script>', $rendered);
         $this->assertStringNotContainsString('onerror', $rendered);
+    }
+
+    public function test_comment_model_defaults_to_unapproved_for_pre_moderation(): void
+    {
+        $page = Page::factory()->published()->create();
+
+        $comment = Comment::create([
+            'commentable_type' => Page::class,
+            'commentable_id' => $page->id,
+            'author_name' => 'Vecino',
+            'body' => 'Recuerdo vecinal sin especificar is_approved.',
+        ]);
+
+        $this->assertFalse($comment->is_approved);
+        $this->assertFalse($comment->fresh()->is_approved);
     }
 }

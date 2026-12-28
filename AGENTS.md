@@ -1,6 +1,6 @@
 # AGENTS.md — Guía completa del proyecto para agentes de IA
 
-*Última actualización: 2026-12-27*
+*Última actualización: 2026-12-28*
 
 Este archivo proporciona el contexto y las directrices obligatorias del proyecto para que los agentes de IA
 puedan trabajar de forma autónoma, consistente y precisa. Léelo completamente antes de realizar cualquier modificación.
@@ -264,8 +264,7 @@ www.desdechipiona.es/
 │   │   │   ├── Resources/        # User, ApiToken, Post, Page, News, Category, Slide, Section, OfficialPhone, Proverb, ContentSuggestion, CorrectionRequest, Comment, Setting, SentEmail
 │   │   │   └── Widgets/          # StatsOverviewWidget, PostsChartWidget, LatestEmailsWidget, LogDownloadWidget
 │   │   ├── Auth/                 # Login personalizado de Filament con Turnstile/reCAPTCHA
-│   │   ├── Components/           # ImageCropField (helper de imágenes con croppers estándar)
-│   │   └── Panel/                # Panel Usuario (/panel): EditProfile, ApiTokens, WelcomeWidget
+│   │   └── Components/           # ImageCropField (helper de imágenes con croppers estándar)
 │   ├── Helpers/                  # helpers.php (setting, media_url, storage_image, format_date)
 │   ├── Http/
 │   │   ├── Controllers/          # Controladores Web (Home, Page, News, Proverb, Weather, OfficialPhone, ContentSuggestion, CorrectionRequest, Comment, SocialAuth, Post, Contact, StaticPage, Language, LogDownload), Auth y API v1
