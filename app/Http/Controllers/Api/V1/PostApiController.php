@@ -22,6 +22,10 @@ class PostApiController extends Controller
      *
      * @unauthenticated
      *
+     * @queryParam per_page int Elementos por página (1 a 50, por defecto 12). Example: 12
+     *
+     * @response 200 scenario="Listado paginado" {"current_page":1,"data":[{"id":1,"slug":"ejemplo-post","title":"Ejemplo de artículo","excerpt":"Resumen breve.","status":"published"}],"per_page":12,"total":1}
+     *
      * @param  Request  $request  La petición HTTP con parámetros de paginación
      * @return JsonResponse Listado paginado de posts con sus categorías
      */
@@ -33,6 +37,7 @@ class PostApiController extends Controller
         $posts = Post::publishedAndActive()
             ->with('categories:id,slug,name')
             ->orderByDesc('published_at')
+            ->orderByDesc('id')
             ->paginate($perPage)
             ->through(fn (Post $post) => (new PostResource($post))->resolve());
 
@@ -44,6 +49,11 @@ class PostApiController extends Controller
      * Devuelve 404 si el post no existe, no está publicado o no está activo.
      *
      * @unauthenticated
+     *
+     * @urlParam slug string required Slug del artículo. Example: ejemplo-post
+     *
+     * @response 200 scenario="Detalle de artículo" {"id":1,"slug":"ejemplo-post","title":"Ejemplo de artículo","excerpt":"Resumen breve.","content":"Contenido de ejemplo.","status":"published"}
+     * @response 404 scenario="No encontrado" {"message":"No query results for model [App\\Models\\Post]."}
      *
      * @param  string  $slug  El slug único del post
      * @return JsonResponse Datos completos del post con sus relaciones

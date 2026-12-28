@@ -230,6 +230,7 @@ class SitemapService
         Page::publishedAndActive()
             ->select(['id', 'slug', 'updated_at'])
             ->whereNotIn('slug', self::NOINDEX_PAGE_SLUGS)
+            ->orderBy('id')
             ->chunk(200, function ($pages) use ($sitemap): void {
                 foreach ($pages as $page) {
                     $pageUrl = route('pages.show', $page->slug);
@@ -254,6 +255,7 @@ class SitemapService
         News::publishedAndActive()
             ->select(['id', 'slug', 'updated_at', 'published_at'])
             ->orderByDesc('published_at')
+            ->orderByDesc('id')
             ->chunk(200, function ($newsItems) use ($sitemap): void {
                 foreach ($newsItems as $news) {
                     $newsUrl = route('news.show', $news->slug);

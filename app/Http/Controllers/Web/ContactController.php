@@ -48,10 +48,12 @@ class ContactController extends Controller
     {
         $data = $request->validated();
 
+        $recipient = trim((string) setting('contact_email')) ?: (string) config('mail.from.address');
+
         // Enviar email al destinatario configurado y registrarlo en sent_emails automáticamente
         $sentEmail = $emailService->send(
             new ContactMail($data),
-            setting('contact_email', config('mail.from.address')),
+            $recipient,
             'Contacto: '.$data['subject']
         );
 

@@ -33,10 +33,10 @@ class SetLocale
             // 2. Idioma guardado en sesión
             $locale = session('locale');
 
-            // 3. Si no hay idioma en sesión, detectar desde Accept-Language del navegador
+            // 3. Si no hay idioma en sesión, detectar desde Accept-Language (case-insensitive y con pesos q=)
             if (! $locale && $request->hasHeader('Accept-Language')) {
-                $preferred = substr((string) $request->header('Accept-Language'), 0, 2);
-                if (in_array($preferred, $available, true)) {
+                $preferred = $request->getPreferredLanguage($available);
+                if (is_string($preferred) && in_array($preferred, $available, true)) {
                     $locale = $preferred;
                 }
             }

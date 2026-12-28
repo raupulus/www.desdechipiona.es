@@ -21,6 +21,10 @@ class PageApiController extends Controller
      *
      * @unauthenticated
      *
+     * @queryParam per_page int Elementos por página (1 a 50, por defecto 12). Example: 12
+     *
+     * @response 200 scenario="Listado paginado" {"current_page":1,"data":[{"id":1,"slug":"ejemplo-pagina","title":"Ejemplo de página","excerpt":"Resumen breve.","status":"published"}],"per_page":12,"total":1}
+     *
      * @param  Request  $request  La petición HTTP con parámetros de paginación
      * @return JsonResponse Listado paginado de páginas con sus categorías
      */
@@ -31,6 +35,7 @@ class PageApiController extends Controller
         $pages = Page::publishedAndActive()
             ->with('categories:id,slug,name')
             ->orderByDesc('published_at')
+            ->orderByDesc('id')
             ->paginate($perPage)
             ->through(fn (Page $page) => (new PageResource($page))->resolve());
 
@@ -42,6 +47,11 @@ class PageApiController extends Controller
      * Devuelve 404 si la página no existe, no está publicada o no está activa.
      *
      * @unauthenticated
+     *
+     * @urlParam slug string required Slug de la página. Example: ejemplo-pagina
+     *
+     * @response 200 scenario="Detalle de página" {"id":1,"slug":"ejemplo-pagina","title":"Ejemplo de página","excerpt":"Resumen breve.","content":"Contenido de ejemplo.","status":"published"}
+     * @response 404 scenario="No encontrada" {"message":"No query results for model [App\\Models\\Page]."}
      *
      * @param  string  $slug  El slug único de la página
      * @return JsonResponse Datos completos de la página con sus relaciones

@@ -105,19 +105,20 @@ class ContentSearchService
 
             $query->where(function (Builder $sub) use ($isPgsql, $likeOp, $term): void {
                 if ($isPgsql) {
-                    $sub->whereRaw('title::text ILIKE ?', [$term])
-                        ->orWhereRaw('excerpt::text ILIKE ?', [$term])
-                        ->orWhereRaw('content::text ILIKE ?', [$term])
+                    $sub->whereRaw("COALESCE(title->>'es', '') ILIKE ?", [$term])
+                        ->orWhereRaw("COALESCE(title->>'en', '') ILIKE ?", [$term])
+                        ->orWhereRaw("COALESCE(excerpt->>'es', '') ILIKE ?", [$term])
+                        ->orWhereRaw("COALESCE(excerpt->>'en', '') ILIKE ?", [$term])
+                        ->orWhereRaw("COALESCE(content->>'es', '') ILIKE ?", [$term])
+                        ->orWhereRaw("COALESCE(content->>'en', '') ILIKE ?", [$term])
                         ->orWhere('location_name', $likeOp, $term)
-                        ->orWhere('period_label', $likeOp, $term)
-                        ->orWhereRaw('source_references::text ILIKE ?', [$term]);
+                        ->orWhere('period_label', $likeOp, $term);
                 } else {
                     $sub->where('title', $likeOp, $term)
                         ->orWhere('excerpt', $likeOp, $term)
                         ->orWhere('content', $likeOp, $term)
                         ->orWhere('location_name', $likeOp, $term)
-                        ->orWhere('period_label', $likeOp, $term)
-                        ->orWhere('source_references', $likeOp, $term);
+                        ->orWhere('period_label', $likeOp, $term);
                 }
             });
         }

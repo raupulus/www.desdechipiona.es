@@ -77,7 +77,6 @@ class ClearCache extends Page
                         report($e);
                         Notification::make()
                             ->title(__('filament.action_failed'))
-                            ->body($e->getMessage())
                             ->danger()
                             ->send();
                     }

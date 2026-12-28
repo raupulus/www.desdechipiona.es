@@ -21,6 +21,8 @@ class CategoryApiController extends Controller
      *
      * @unauthenticated
      *
+     * @response 200 scenario="Listado de categorías" [{"id":1,"slug":"historia","name":"Historia","order":1}]
+     *
      * @return JsonResponse Listado de categorías activas
      */
     public function index(): JsonResponse
@@ -35,6 +37,11 @@ class CategoryApiController extends Controller
      * Devuelve 404 si la categoría no existe o no está activa.
      *
      * @unauthenticated
+     *
+     * @urlParam slug string required Slug de la categoría. Example: historia
+     *
+     * @response 200 scenario="Detalle de categoría" {"id":1,"slug":"historia","name":"Historia","order":1}
+     * @response 404 scenario="No encontrada" {"message":"No query results for model [App\\Models\\Category]."}
      *
      * @param  string  $slug  El slug único de la categoría
      * @return JsonResponse Datos de la categoría

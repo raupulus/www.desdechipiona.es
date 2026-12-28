@@ -21,6 +21,9 @@ class WeatherController extends Controller
         $summary = $weatherService->getTodaySummary();
         $coastalPages = Page::publishedAndActive()
             ->whereIn('content_group', ['playas', 'monumentos'])
+            ->orderByDesc('featured')
+            ->orderByDesc('published_at')
+            ->orderByDesc('id')
             ->limit(4)
             ->get();
 

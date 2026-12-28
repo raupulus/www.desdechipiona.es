@@ -31,9 +31,12 @@ class NewsController extends Controller
             $term = '%'.addcslashes($search, '%_\\').'%';
             $query->where(function ($sub) use ($isPgsql, $likeOp, $term): void {
                 if ($isPgsql) {
-                    $sub->whereRaw('title::text ILIKE ?', [$term])
-                        ->orWhereRaw('excerpt::text ILIKE ?', [$term])
-                        ->orWhereRaw('content::text ILIKE ?', [$term])
+                    $sub->whereRaw("COALESCE(title->>'es', '') ILIKE ?", [$term])
+                        ->orWhereRaw("COALESCE(title->>'en', '') ILIKE ?", [$term])
+                        ->orWhereRaw("COALESCE(excerpt->>'es', '') ILIKE ?", [$term])
+                        ->orWhereRaw("COALESCE(excerpt->>'en', '') ILIKE ?", [$term])
+                        ->orWhereRaw("COALESCE(content->>'es', '') ILIKE ?", [$term])
+                        ->orWhereRaw("COALESCE(content->>'en', '') ILIKE ?", [$term])
                         ->orWhere('location_name', $likeOp, $term);
                 } else {
                     $sub->where('title', $likeOp, $term)

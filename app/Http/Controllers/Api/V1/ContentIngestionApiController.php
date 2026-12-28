@@ -157,6 +157,25 @@ class ContentIngestionApiController extends BaseIngestionApiController
      *
      * @urlParam collection string required Colección destino o alias. Example: pages
      *
+     * @bodyParam locale string Idioma del contenido (`es` o `en`, por defecto `es`). Example: es
+     * @bodyParam slug string Slug kebab-case único (obligatorio en `pages`, `news` y `posts`). Example: faro-de-chipiona
+     * @bodyParam title string Título en el idioma activo u objeto bilingüe `{"es": "...", "en": "..."}`. Example: El Faro de Chipiona
+     * @bodyParam excerpt string Extracto o resumen editorial (alias: `description`). Example: Historia documentada del Faro de Chipiona.
+     * @bodyParam content string Cuerpo principal en Markdown (saneado contra XSS y códigos internos). Example: ## Historia\n\nTexto documentado.
+     * @bodyParam status string Estado (`draft`/`published` o `pending`/`approved`/`rejected` en refranes). Example: draft
+     * @bodyParam is_active boolean Si la entrada está activa públicamente cuando `status = published`. Example: true
+     * @bodyParam featured boolean Marca la entrada como destacada. Example: false
+     * @bodyParam image string Ruta relativa `.webp` en disco público obtenida mediante `POST /api/v1/content/media`. Example: pages/faro-a1b2c3.webp
+     * @bodyParam social_image string Ruta relativa `.webp` 1200x630 para Open Graph (`pages` y `news`). Example: pages/faro-og-a1b2c3.webp
+     * @bodyParam categories string[] Lista de slugs o nombres de categorías. Example: ["historia", "monumentos"]
+     * @bodyParam related_pages string[] Slugs de páginas relacionadas (`pages` y `news`). Example: ["corrales-de-pesca"]
+     * @bodyParam seo object Metadatos SEO (`title`, `description`, `keywords`).
+     * @bodyParam extra object Campos específicos de Chipiona (`content_group`, `historical_era`, `period_label`, `year_start`, `year_end`, `evidence_level`, `evidence_note`, `source_references`, `latitude`, `longitude`, `location_name`, `youtube_url`).
+     * @bodyParam text string Solo en `proverbs`: texto literal del refrán o dicho popular. Example: Con marea de aguaje el corral se sale.
+     * @bodyParam meaning string Solo en `proverbs`: significado y contexto local. Example: Dicho marinero chipionero.
+     * @bodyParam category string Solo en `proverbs`: `mar`, `campo`, `vientos`, `fiestas` o `vida`. Example: mar
+     * @bodyParam related_page string Solo en `proverbs`: slug de página relacionada. Example: corrales-de-pesca
+     *
      * @response 201 scenario="Contenido creado" {"success":true,"message":"Contenido creado correctamente.","data":{"collection":"pages","id":1,"slug":"faro-de-chipiona"}}
      * @response 409 scenario="Slug o refrán duplicado" {"success":false,"message":"Ya existe un contenido con ese slug en esta colección (incluyendo elementos en papelera)."}
      */
@@ -206,6 +225,19 @@ class ContentIngestionApiController extends BaseIngestionApiController
      *
      * @urlParam collection string required Colección destino o alias. Example: pages
      * @urlParam identifier string required Slug de la entrada (`id` numérico en `proverbs`). Example: faro-de-chipiona
+     *
+     * @bodyParam locale string Idioma a actualizar (`es` o `en`; en PATCH no sobrescribe el otro idioma). Example: en
+     * @bodyParam title string Título actualizado (opcional en PATCH). Example: Chipiona Lighthouse
+     * @bodyParam excerpt string Extracto actualizado (opcional en PATCH). Example: Documented history of the Chipiona Lighthouse.
+     * @bodyParam content string Cuerpo Markdown actualizado (opcional en PATCH). Example: ## History\n\nTallest lighthouse in Spain.
+     * @bodyParam status string Estado de publicación (`draft`/`published` o `pending`/`approved`/`rejected`). Example: published
+     * @bodyParam is_active boolean Si la entrada está activa. Example: true
+     * @bodyParam featured boolean Marca la entrada como destacada. Example: false
+     * @bodyParam image string Ruta relativa `.webp` en disco público. Example: pages/faro-a1b2c3.webp
+     * @bodyParam categories string[] Slugs o nombres de categorías. Example: ["historia"]
+     * @bodyParam related_pages string[] Slugs de páginas relacionadas. Example: ["corrales-de-pesca"]
+     * @bodyParam seo object Metadatos SEO (`title`, `description`, `keywords`; en PATCH conserva subclaves omitidas).
+     * @bodyParam extra object Campos específicos de Chipiona (también aceptados en raíz).
      *
      * @response 200 scenario="Contenido actualizado" {"success":true,"message":"Contenido actualizado correctamente.","data":{"collection":"pages","id":1,"slug":"faro-de-chipiona"}}
      * @response 404 scenario="Entrada no encontrada" {"success":false,"message":"Recurso no encontrado."}

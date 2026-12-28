@@ -30,6 +30,8 @@ class ContentMediaApiController extends BaseIngestionApiController
      * Sube una imagen segura (JPEG, PNG o WebP), elimina metadatos EXIF y la guarda
      * obligatoriamente como `.webp` en el disco público.
      *
+     * @header Content-Type multipart/form-data
+     *
      * @response 201 scenario="Imagen subida y convertida a WebP" {"success":true,"message":"Imagen subida y convertida a WebP correctamente.","data":{"path":"pages/faro-de-chipiona-a1b2c3d4e5.webp","url":"https://desdechipiona.es/storage/pages/faro-de-chipiona-a1b2c3d4e5.webp","directory":"pages","name":"faro-de-chipiona-a1b2c3d4e5.webp","original_name":"faro.png","mime_type":"image/webp","extension":"webp","size":48210,"width":1600,"height":900}}
      * @response 422 scenario="Archivo inválido o límites excedidos" {"success":false,"message":"La imagen enviada no tiene un formato seguro permitido o excede los límites admitidos."}
      */

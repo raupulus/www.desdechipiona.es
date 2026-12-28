@@ -25,7 +25,7 @@ class PageController extends Controller
                 'categories',
                 'relatedPages' => fn ($q) => $q->publishedAndActive(),
                 'linkedFromPages' => fn ($q) => $q->publishedAndActive(),
-                'news' => fn ($q) => $q->publishedAndActive()->limit(4),
+                'news' => fn ($q) => $q->publishedAndActive()->orderByDesc('news.published_at')->orderByDesc('news.id')->limit(4),
                 'comments' => fn ($q) => $q->approved(),
             ])
             ->firstOrFail();

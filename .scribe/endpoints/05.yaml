@@ -1,0 +1,1282 @@
+name: 'Ingesta de Contenidos'
+description: ''
+endpoints:
+  -
+    custom: []
+    httpMethods:
+      - GET
+    uri: api/v1/content/collections
+    metadata:
+      custom: []
+      groupName: 'Ingesta de Contenidos'
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: |-
+        Descubre las colecciones habilitadas (`pages`, `news`, `posts`, `proverbs`), sus alias,
+        idiomas soportados (`es`, `en`), enums válidos y parámetros de subida multimedia WebP.
+      description: ''
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_AUTH_KEY}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"success":true,"message":"Operación realizada correctamente.","data":{"instance":"Desde Chipiona","requires_platform":false,"default_locale":"es","available_locales":["es","en"],"collections":[]}}'
+        headers: []
+        description: 'Colecciones activas'
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: api/v1/content/media
+    metadata:
+      custom: []
+      groupName: 'Ingesta de Contenidos'
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: |-
+        Sube una imagen segura (JPEG, PNG o WebP), elimina metadatos EXIF y la guarda
+        obligatoriamente como `.webp` en el disco público.
+      description: ''
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_AUTH_KEY}'
+      Content-Type: multipart/form-data
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      file:
+        custom: []
+        name: file
+        description: 'Archivo de imagen a subir (JPEG, PNG o WebP, máx. 10 MB). Se convierte automáticamente a WebP sin EXIF. Must be a file. El archivo value no debe pesar más de 10240 kilobytes.'
+        required: true
+        example: null
+        type: file
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      directory:
+        custom: []
+        name: directory
+        description: 'Directorio destino en almacenamiento público (`pages`, `news`, `posts`, `content/inline`). Por defecto `content/inline`.'
+        required: false
+        example: pages
+        type: string
+        enumValues:
+          - pages
+          - news
+          - posts
+          - content/inline
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+      name:
+        custom: []
+        name: name
+        description: 'Nombre base opcional para el archivo WebP resultante (se normaliza a slug). El campo value no debe tener más de 120 caracteres.'
+        required: false
+        example: faro-de-chipiona-portada
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+    cleanBodyParameters:
+      directory: pages
+      name: faro-de-chipiona-portada
+    fileParameters:
+      file: null
+    responses:
+      -
+        custom: []
+        status: 201
+        content: '{"success":true,"message":"Imagen subida y convertida a WebP correctamente.","data":{"path":"pages/faro-de-chipiona-a1b2c3d4e5.webp","url":"https://desdechipiona.es/storage/pages/faro-de-chipiona-a1b2c3d4e5.webp","directory":"pages","name":"faro-de-chipiona-a1b2c3d4e5.webp","original_name":"faro.png","mime_type":"image/webp","extension":"webp","size":48210,"width":1600,"height":900}}'
+        headers: []
+        description: 'Imagen subida y convertida a WebP'
+      -
+        custom: []
+        status: 422
+        content: '{"success":false,"message":"La imagen enviada no tiene un formato seguro permitido o excede los límites admitidos."}'
+        headers: []
+        description: 'Archivo inválido o límites excedidos'
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - DELETE
+    uri: api/v1/content/media
+    metadata:
+      custom: []
+      groupName: 'Ingesta de Contenidos'
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Elimina del almacenamiento público un archivo `.webp` previamente subido.'
+      description: 'Requiere rol `superadmin` y comprueba integridad referencial antes de eliminar (`409` si está en uso).'
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_AUTH_KEY}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters: []
+    cleanUrlParameters: []
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      path:
+        custom: []
+        name: path
+        description: 'Ruta relativa en disco público del archivo `.webp` previamente subido (p. ej. `pages/faro-abc123.webp`). El campo value no debe tener más de 500 caracteres.'
+        required: true
+        example: pages/faro-de-chipiona-portada-a1b2c3d4e5.webp
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      path: pages/faro-de-chipiona-portada-a1b2c3d4e5.webp
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 204
+        content: '{}'
+        headers: []
+        description: 'Archivo eliminado'
+      -
+        custom: []
+        status: 403
+        content: '{"success":false,"message":"No tienes permisos para realizar esta acción."}'
+        headers: []
+        description: 'Sin permisos (Admin intentando eliminar)'
+      -
+        custom: []
+        status: 409
+        content: '{"success":false,"message":"No se puede eliminar la imagen porque sigue referenciada en contenidos publicados o en borrador."}'
+        headers: []
+        description: 'Imagen referenciada en contenidos'
+      -
+        custom: []
+        status: 422
+        content: '{"success":false,"message":"The path field is invalid.","errors":{"path":["La imagen indicada no existe en el almacenamiento público."]}}'
+        headers: []
+        description: 'Ruta inválida o inexistente'
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - GET
+    uri: 'api/v1/content/{collection}'
+    metadata:
+      custom: []
+      groupName: 'Ingesta de Contenidos'
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Lista de forma paginada las entradas de la colección indicada (incluyendo borradores e inactivas).'
+      description: ''
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_AUTH_KEY}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      collection:
+        custom: []
+        name: collection
+        description: 'Colección destino o alias (`pages`/`page`, `news`/`new`, `posts`/`blog`/`post`, `proverbs`/`proverb`/`refranes`).'
+        required: true
+        example: pages
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      collection: pages
+    queryParameters:
+      per_page:
+        custom: []
+        name: per_page
+        description: 'Elementos por página (1 a 100, por defecto 25).'
+        required: false
+        example: 25
+        type: integer
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      status:
+        custom: []
+        name: status
+        description: 'Filtrar por estado (`draft`/`published` o `pending`/`approved`/`rejected` en refranes).'
+        required: false
+        example: draft
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      locale:
+        custom: []
+        name: locale
+        description: 'Idioma preferido para el resumen (`es` o `en`).'
+        required: false
+        example: es
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      updated_since:
+        custom: []
+        name: updated_since
+        description: 'Fecha ISO 8601 mínima de `updated_at` (convertida a la zona horaria de la aplicación).'
+        required: false
+        example: '2026-12-01T00:00:00Z'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      q:
+        custom: []
+        name: q
+        description: 'Búsqueda parcial por slug, título o texto.'
+        required: false
+        example: faro
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanQueryParameters:
+      per_page: 25
+      status: draft
+      locale: es
+      updated_since: '2026-12-01T00:00:00Z'
+      q: faro
+    bodyParameters:
+      per_page:
+        custom: []
+        name: per_page
+        description: 'El campo value debe ser al menos 1. El campo value no debe ser mayor que 100.'
+        required: false
+        example: 1
+        type: integer
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+      status:
+        custom: []
+        name: status
+        description: ''
+        required: false
+        example: architecto
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+      locale:
+        custom: []
+        name: locale
+        description: ''
+        required: false
+        example: sr_BA
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+      updated_since:
+        custom: []
+        name: updated_since
+        description: 'El campo value debe ser una fecha válida.'
+        required: false
+        example: '2026-12-28T13:36:03'
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+      q:
+        custom: []
+        name: q
+        description: 'El campo value no debe tener más de 120 caracteres.'
+        required: false
+        example: 'n'
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+    cleanBodyParameters:
+      per_page: 1
+      status: architecto
+      locale: sr_BA
+      updated_since: '2026-12-28T13:36:03'
+      q: 'n'
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"success":true,"message":"Operación realizada correctamente.","data":[],"meta":{"total":0,"per_page":25,"current_page":1,"last_page":1,"from":null,"to":null}}'
+        headers: []
+        description: 'Listado paginado'
+      -
+        custom: []
+        status: 404
+        content: '{"success":false,"message":"La colección solicitada no está registrada en esta instancia."}'
+        headers: []
+        description: 'Colección no registrada'
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - POST
+    uri: 'api/v1/content/{collection}'
+    metadata:
+      custom: []
+      groupName: 'Ingesta de Contenidos'
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Crea una nueva entrada en la colección indicada.'
+      description: 'Devuelve `409 Conflict` si ya existe el slug (incluso en papelera) o un refrán idéntico.'
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_AUTH_KEY}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      collection:
+        custom: []
+        name: collection
+        description: 'Colección destino o alias.'
+        required: true
+        example: pages
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      collection: pages
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      locale:
+        custom: []
+        name: locale
+        description: 'Idioma del contenido (`es` o `en`, por defecto `es`).'
+        required: false
+        example: es
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      slug:
+        custom: []
+        name: slug
+        description: 'Slug kebab-case único (obligatorio en `pages`, `news` y `posts`).'
+        required: false
+        example: faro-de-chipiona
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      title:
+        custom: []
+        name: title
+        description: 'Título en el idioma activo u objeto bilingüe `{"es": "...", "en": "..."}`.'
+        required: false
+        example: 'El Faro de Chipiona'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      excerpt:
+        custom: []
+        name: excerpt
+        description: 'Extracto o resumen editorial (alias: `description`).'
+        required: false
+        example: 'Historia documentada del Faro de Chipiona.'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      content:
+        custom: []
+        name: content
+        description: 'Cuerpo principal en Markdown (saneado contra XSS y códigos internos).'
+        required: false
+        example: '## Historia\n\nTexto documentado.'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      status:
+        custom: []
+        name: status
+        description: 'Estado (`draft`/`published` o `pending`/`approved`/`rejected` en refranes).'
+        required: false
+        example: draft
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      is_active:
+        custom: []
+        name: is_active
+        description: 'Si la entrada está activa públicamente cuando `status = published`.'
+        required: false
+        example: true
+        type: boolean
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      featured:
+        custom: []
+        name: featured
+        description: 'Marca la entrada como destacada.'
+        required: false
+        example: false
+        type: boolean
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      image:
+        custom: []
+        name: image
+        description: 'Ruta relativa `.webp` en disco público obtenida mediante `POST /api/v1/content/media`.'
+        required: false
+        example: pages/faro-a1b2c3.webp
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      social_image:
+        custom: []
+        name: social_image
+        description: 'Ruta relativa `.webp` 1200x630 para Open Graph (`pages` y `news`).'
+        required: false
+        example: pages/faro-og-a1b2c3.webp
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      categories:
+        custom: []
+        name: categories
+        description: 'Lista de slugs o nombres de categorías.'
+        required: false
+        example:
+          - historia
+          - monumentos
+        type: 'string[]'
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      related_pages:
+        custom: []
+        name: related_pages
+        description: 'Slugs de páginas relacionadas (`pages` y `news`).'
+        required: false
+        example:
+          - corrales-de-pesca
+        type: 'string[]'
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      seo:
+        custom: []
+        name: seo
+        description: 'Metadatos SEO (`title`, `description`, `keywords`).'
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      extra:
+        custom: []
+        name: extra
+        description: 'Campos específicos de Chipiona (`content_group`, `historical_era`, `period_label`, `year_start`, `year_end`, `evidence_level`, `evidence_note`, `source_references`, `latitude`, `longitude`, `location_name`, `youtube_url`).'
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      text:
+        custom: []
+        name: text
+        description: 'Solo en `proverbs`: texto literal del refrán o dicho popular.'
+        required: false
+        example: 'Con marea de aguaje el corral se sale.'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      meaning:
+        custom: []
+        name: meaning
+        description: 'Solo en `proverbs`: significado y contexto local.'
+        required: false
+        example: 'Dicho marinero chipionero.'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      category:
+        custom: []
+        name: category
+        description: 'Solo en `proverbs`: `mar`, `campo`, `vientos`, `fiestas` o `vida`.'
+        required: false
+        example: mar
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      related_page:
+        custom: []
+        name: related_page
+        description: 'Solo en `proverbs`: slug de página relacionada.'
+        required: false
+        example: corrales-de-pesca
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      locale: es
+      slug: faro-de-chipiona
+      title: 'El Faro de Chipiona'
+      excerpt: 'Historia documentada del Faro de Chipiona.'
+      content: '## Historia\n\nTexto documentado.'
+      status: draft
+      is_active: true
+      featured: false
+      image: pages/faro-a1b2c3.webp
+      social_image: pages/faro-og-a1b2c3.webp
+      categories:
+        - historia
+        - monumentos
+      related_pages:
+        - corrales-de-pesca
+      seo: []
+      extra: []
+      text: 'Con marea de aguaje el corral se sale.'
+      meaning: 'Dicho marinero chipionero.'
+      category: mar
+      related_page: corrales-de-pesca
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 201
+        content: '{"success":true,"message":"Contenido creado correctamente.","data":{"collection":"pages","id":1,"slug":"faro-de-chipiona"}}'
+        headers: []
+        description: 'Contenido creado'
+      -
+        custom: []
+        status: 409
+        content: '{"success":false,"message":"Ya existe un contenido con ese slug en esta colección (incluyendo elementos en papelera)."}'
+        headers: []
+        description: 'Slug o refrán duplicado'
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - GET
+    uri: 'api/v1/content/{collection}/{identifier}'
+    metadata:
+      custom: []
+      groupName: 'Ingesta de Contenidos'
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: |-
+        Consulta el detalle completo de una entrada por colección e identificador (`slug` o `id` en refranes),
+        incluyendo borradores e inactivas y todas las traducciones disponibles.
+      description: ''
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_AUTH_KEY}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      collection:
+        custom: []
+        name: collection
+        description: 'Colección destino o alias.'
+        required: true
+        example: pages
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      identifier:
+        custom: []
+        name: identifier
+        description: 'Slug de la entrada (`id` numérico en `proverbs`).'
+        required: true
+        example: faro-de-chipiona
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      collection: pages
+      identifier: faro-de-chipiona
+    queryParameters:
+      locale:
+        custom: []
+        name: locale
+        description: 'Idioma preferido para campos de nivel raíz (`es` o `en`).'
+        required: false
+        example: es
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanQueryParameters:
+      locale: es
+    bodyParameters:
+      locale:
+        custom: []
+        name: locale
+        description: ''
+        required: false
+        example: sr_BA
+        type: string
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: true
+        deprecated: false
+    cleanBodyParameters:
+      locale: sr_BA
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"success":true,"message":"Operación realizada correctamente.","data":{"collection":"pages","id":1,"slug":"faro-de-chipiona"}}'
+        headers: []
+        description: 'Detalle de entrada'
+      -
+        custom: []
+        status: 404
+        content: '{"success":false,"message":"Recurso no encontrado."}'
+        headers: []
+        description: 'No encontrada'
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - PUT
+    uri: 'api/v1/content/{collection}/{identifier}'
+    metadata:
+      custom: []
+      groupName: 'Ingesta de Contenidos'
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: |-
+        Actualiza una entrada existente (`PUT` actualización completa o `PATCH` parcial sin pisar
+        campos omitidos ni traducciones de otros idiomas).
+      description: 'Resuelve existencia (`404`) y autorización (`403`) antes de validar el payload (`422`).'
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_AUTH_KEY}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      collection:
+        custom: []
+        name: collection
+        description: 'Colección destino o alias.'
+        required: true
+        example: pages
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      identifier:
+        custom: []
+        name: identifier
+        description: 'Slug de la entrada (`id` numérico en `proverbs`).'
+        required: true
+        example: faro-de-chipiona
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      collection: pages
+      identifier: faro-de-chipiona
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      locale:
+        custom: []
+        name: locale
+        description: 'Idioma a actualizar (`es` o `en`; en PATCH no sobrescribe el otro idioma).'
+        required: false
+        example: en
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      title:
+        custom: []
+        name: title
+        description: 'Título actualizado (opcional en PATCH).'
+        required: false
+        example: 'Chipiona Lighthouse'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      excerpt:
+        custom: []
+        name: excerpt
+        description: 'Extracto actualizado (opcional en PATCH).'
+        required: false
+        example: 'Documented history of the Chipiona Lighthouse.'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      content:
+        custom: []
+        name: content
+        description: 'Cuerpo Markdown actualizado (opcional en PATCH).'
+        required: false
+        example: '## History\n\nTallest lighthouse in Spain.'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      status:
+        custom: []
+        name: status
+        description: 'Estado de publicación (`draft`/`published` o `pending`/`approved`/`rejected`).'
+        required: false
+        example: published
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      is_active:
+        custom: []
+        name: is_active
+        description: 'Si la entrada está activa.'
+        required: false
+        example: true
+        type: boolean
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      featured:
+        custom: []
+        name: featured
+        description: 'Marca la entrada como destacada.'
+        required: false
+        example: false
+        type: boolean
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      image:
+        custom: []
+        name: image
+        description: 'Ruta relativa `.webp` en disco público.'
+        required: false
+        example: pages/faro-a1b2c3.webp
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      categories:
+        custom: []
+        name: categories
+        description: 'Slugs o nombres de categorías.'
+        required: false
+        example:
+          - historia
+        type: 'string[]'
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      related_pages:
+        custom: []
+        name: related_pages
+        description: 'Slugs de páginas relacionadas.'
+        required: false
+        example:
+          - corrales-de-pesca
+        type: 'string[]'
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      seo:
+        custom: []
+        name: seo
+        description: 'Metadatos SEO (`title`, `description`, `keywords`; en PATCH conserva subclaves omitidas).'
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      extra:
+        custom: []
+        name: extra
+        description: 'Campos específicos de Chipiona (también aceptados en raíz).'
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      locale: en
+      title: 'Chipiona Lighthouse'
+      excerpt: 'Documented history of the Chipiona Lighthouse.'
+      content: '## History\n\nTallest lighthouse in Spain.'
+      status: published
+      is_active: true
+      featured: false
+      image: pages/faro-a1b2c3.webp
+      categories:
+        - historia
+      related_pages:
+        - corrales-de-pesca
+      seo: []
+      extra: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"success":true,"message":"Contenido actualizado correctamente.","data":{"collection":"pages","id":1,"slug":"faro-de-chipiona"}}'
+        headers: []
+        description: 'Contenido actualizado'
+      -
+        custom: []
+        status: 404
+        content: '{"success":false,"message":"Recurso no encontrado."}'
+        headers: []
+        description: 'Entrada no encontrada'
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - PATCH
+    uri: 'api/v1/content/{collection}/{identifier}'
+    metadata:
+      custom: []
+      groupName: 'Ingesta de Contenidos'
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: |-
+        Actualiza una entrada existente (`PUT` actualización completa o `PATCH` parcial sin pisar
+        campos omitidos ni traducciones de otros idiomas).
+      description: 'Resuelve existencia (`404`) y autorización (`403`) antes de validar el payload (`422`).'
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_AUTH_KEY}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      collection:
+        custom: []
+        name: collection
+        description: 'Colección destino o alias.'
+        required: true
+        example: pages
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      identifier:
+        custom: []
+        name: identifier
+        description: 'Slug de la entrada (`id` numérico en `proverbs`).'
+        required: true
+        example: faro-de-chipiona
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      collection: pages
+      identifier: faro-de-chipiona
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters:
+      locale:
+        custom: []
+        name: locale
+        description: 'Idioma a actualizar (`es` o `en`; en PATCH no sobrescribe el otro idioma).'
+        required: false
+        example: en
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      title:
+        custom: []
+        name: title
+        description: 'Título actualizado (opcional en PATCH).'
+        required: false
+        example: 'Chipiona Lighthouse'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      excerpt:
+        custom: []
+        name: excerpt
+        description: 'Extracto actualizado (opcional en PATCH).'
+        required: false
+        example: 'Documented history of the Chipiona Lighthouse.'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      content:
+        custom: []
+        name: content
+        description: 'Cuerpo Markdown actualizado (opcional en PATCH).'
+        required: false
+        example: '## History\n\nTallest lighthouse in Spain.'
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      status:
+        custom: []
+        name: status
+        description: 'Estado de publicación (`draft`/`published` o `pending`/`approved`/`rejected`).'
+        required: false
+        example: published
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      is_active:
+        custom: []
+        name: is_active
+        description: 'Si la entrada está activa.'
+        required: false
+        example: true
+        type: boolean
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      featured:
+        custom: []
+        name: featured
+        description: 'Marca la entrada como destacada.'
+        required: false
+        example: false
+        type: boolean
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      image:
+        custom: []
+        name: image
+        description: 'Ruta relativa `.webp` en disco público.'
+        required: false
+        example: pages/faro-a1b2c3.webp
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      categories:
+        custom: []
+        name: categories
+        description: 'Slugs o nombres de categorías.'
+        required: false
+        example:
+          - historia
+        type: 'string[]'
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      related_pages:
+        custom: []
+        name: related_pages
+        description: 'Slugs de páginas relacionadas.'
+        required: false
+        example:
+          - corrales-de-pesca
+        type: 'string[]'
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      seo:
+        custom: []
+        name: seo
+        description: 'Metadatos SEO (`title`, `description`, `keywords`; en PATCH conserva subclaves omitidas).'
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+      extra:
+        custom: []
+        name: extra
+        description: 'Campos específicos de Chipiona (también aceptados en raíz).'
+        required: false
+        example: []
+        type: object
+        enumValues: []
+        exampleWasSpecified: false
+        nullable: false
+        deprecated: false
+    cleanBodyParameters:
+      locale: en
+      title: 'Chipiona Lighthouse'
+      excerpt: 'Documented history of the Chipiona Lighthouse.'
+      content: '## History\n\nTallest lighthouse in Spain.'
+      status: published
+      is_active: true
+      featured: false
+      image: pages/faro-a1b2c3.webp
+      categories:
+        - historia
+      related_pages:
+        - corrales-de-pesca
+      seo: []
+      extra: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 200
+        content: '{"success":true,"message":"Contenido actualizado correctamente.","data":{"collection":"pages","id":1,"slug":"faro-de-chipiona"}}'
+        headers: []
+        description: 'Contenido actualizado'
+      -
+        custom: []
+        status: 404
+        content: '{"success":false,"message":"Recurso no encontrado."}'
+        headers: []
+        description: 'Entrada no encontrada'
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
+  -
+    custom: []
+    httpMethods:
+      - DELETE
+    uri: 'api/v1/content/{collection}/{identifier}'
+    metadata:
+      custom: []
+      groupName: 'Ingesta de Contenidos'
+      groupDescription: ''
+      subgroup: ''
+      subgroupDescription: ''
+      title: 'Elimina una entrada existente (borrado lógico en `pages`, `news` y `posts`).'
+      description: 'Según las Policies de la plataforma, solo `superadmin` puede eliminar registros.'
+      authenticated: true
+      deprecated: false
+    headers:
+      Authorization: 'Bearer {YOUR_AUTH_KEY}'
+      Content-Type: application/json
+      Accept: application/json
+    urlParameters:
+      collection:
+        custom: []
+        name: collection
+        description: 'Colección destino o alias.'
+        required: true
+        example: pages
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+      identifier:
+        custom: []
+        name: identifier
+        description: 'Slug de la entrada (`id` numérico en `proverbs`).'
+        required: true
+        example: faro-de-chipiona
+        type: string
+        enumValues: []
+        exampleWasSpecified: true
+        nullable: false
+        deprecated: false
+    cleanUrlParameters:
+      collection: pages
+      identifier: faro-de-chipiona
+    queryParameters: []
+    cleanQueryParameters: []
+    bodyParameters: []
+    cleanBodyParameters: []
+    fileParameters: []
+    responses:
+      -
+        custom: []
+        status: 204
+        content: '{}'
+        headers: []
+        description: 'Entrada eliminada'
+      -
+        custom: []
+        status: 403
+        content: '{"success":false,"message":"No tienes permisos para realizar esta acción."}'
+        headers: []
+        description: 'Sin permisos (Admin intentando eliminar)'
+      -
+        custom: []
+        status: 404
+        content: '{"success":false,"message":"Recurso no encontrado."}'
+        headers: []
+        description: 'Entrada no encontrada'
+    responseFields: []
+    auth:
+      - headers
+      - Authorization
+      - 'Bearer 6g43cv8PD1aE5beadkZfhV6'
+    controller: null
+    method: null
+    route: null
