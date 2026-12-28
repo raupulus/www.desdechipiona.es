@@ -4,6 +4,7 @@ use App\Http\Controllers\Web\CommentController;
 use App\Http\Controllers\Web\ContactController;
 use App\Http\Controllers\Web\ContentSuggestionController;
 use App\Http\Controllers\Web\CorrectionRequestController;
+use App\Http\Controllers\Web\FeedController;
 use App\Http\Controllers\Web\HomeController;
 use App\Http\Controllers\Web\LanguageController;
 use App\Http\Controllers\Web\LogDownloadController;
@@ -83,6 +84,10 @@ Route::get('/legal', [StaticPageController::class, 'legal'])->name('legal');
 Route::get('/privacy', [StaticPageController::class, 'privacy'])->name('privacy');
 Route::get('/cookies', [StaticPageController::class, 'cookies'])->name('cookies');
 Route::get('/ads.txt', [StaticPageController::class, 'adsTxt'])->name('ads.txt');
+
+// --- Feed RSS 2.0 público ---
+Route::get('/feed.xml', [FeedController::class, 'index'])->name('feed.index');
+Route::permanentRedirect('/feed', '/feed.xml');
 
 // --- Cambio de idioma ---
 Route::get('/lang/{locale}', [LanguageController::class, 'switch'])->name('language.switch');

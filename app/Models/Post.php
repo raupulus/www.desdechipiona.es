@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use App\Contracts\SocialPublishable;
 use App\Enums\ContentStatus;
+use App\Services\SocialPublishing\SocialMessage;
+use App\Services\SocialPublishing\SocialMessageBuilder;
 use App\Traits\BelongsToUser;
 use App\Traits\CleansUpStorageFiles;
 use App\Traits\HasSeo;
@@ -14,7 +17,9 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Spatie\Translatable\HasTranslations;
@@ -50,7 +55,7 @@ use Spatie\Translatable\HasTranslations;
  * @method static \Illuminate\Database\Eloquent\Builder<Post> publishedAndActive() Filtra posts publicados, activos y con fecha de publicación válida
  * @method static \Illuminate\Database\Eloquent\Builder<Post> draft() Filtra posts en borrador
  */
-class Post extends Model
+class Post extends Model implements SocialPublishable
 {
     use BelongsToUser, CleansUpStorageFiles, HasFactory, HasSeo, HasSlug, HasStatus, HasTranslations, SanitizesHtmlContent, SoftDeletes;
 
@@ -60,7 +65,7 @@ class Post extends Model
     /** @var array<string> Campos asignables en masa */
     protected $fillable = [
         'slug', 'title', 'content', 'excerpt', 'image',
-        'status', 'is_active', 'featured', 'user_id',
+        'status', 'is_active', 'featured', 'auto_share', 'user_id',
         'seo_title', 'seo_description', 'seo_keywords', 'published_at',
     ];
 
@@ -74,6 +79,7 @@ class Post extends Model
         return [
             'is_active' => 'boolean',
             'featured' => 'boolean',
+            'auto_share' => 'boolean',
             'published_at' => 'datetime',
             'status' => ContentStatus::class,
         ];
@@ -155,5 +161,33 @@ class Post extends Model
     public function categories(): BelongsToMany
     {
         return $this->belongsToMany(Category::class);
+    }
+
+    /**
+     * Envíos registrados en la cola/historial de difusión en redes sociales.
+     *
+     * @return MorphMany<SocialPublication, $this>
+     */
+    public function socialPublications(): MorphMany
+    {
+        return $this->morphMany(SocialPublication::class, 'publishable')->latest();
+    }
+
+    public function isEligibleForSocialEnqueue(): bool
+    {
+        return Route::has('blog.show')
+            && $this->status === ContentStatus::Published
+            && (bool) $this->is_active
+            && (bool) ($this->auto_share ?? true);
+    }
+
+    public function socialScheduledFor(): ?Carbon
+    {
+        return $this->published_at;
+    }
+
+    public function toSocialMessage(): SocialMessage
+    {
+        return app(SocialMessageBuilder::class)->forPost($this);
     }
 }

@@ -55,6 +55,18 @@ return [
     'telegram' => [
         'bot_username' => env('TELEGRAM_BOT_USERNAME'),
         'bot_token' => env('TELEGRAM_BOT_TOKEN'),
+        'channel_id' => env('TELEGRAM_CHANNEL_ID'),
+    ],
+
+    'social_publishing' => [
+        'enabled' => (bool) env('SOCIAL_AUTO_PUBLISH_ENABLED', false),
+        'interval_minutes' => (int) env('SOCIAL_PUBLISH_INTERVAL_MINUTES', 10),
+        'window_start' => (string) env('SOCIAL_PUBLISH_WINDOW_START', '08:00'),
+        'window_end' => (string) env('SOCIAL_PUBLISH_WINDOW_END', '22:00'),
+        'max_attempts' => (int) env('SOCIAL_PUBLISH_MAX_ATTEMPTS', 3),
+        'channels' => [
+            'telegram' => (bool) env('SOCIAL_TELEGRAM_ENABLED', true),
+        ],
     ],
 
     'raupulus_weather' => [

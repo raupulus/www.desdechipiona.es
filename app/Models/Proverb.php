@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Contracts\SocialPublishable;
 use App\Enums\SuggestionStatus;
+use App\Services\SocialPublishing\SocialMessage;
+use App\Services\SocialPublishing\SocialMessageBuilder;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
  * Modelo del refranero popular y dichos marineros/agrícolas de Chipiona.
@@ -32,7 +36,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @method static Builder<Proverb> approved() Filtra refranes aprobados para la vista pública
  * @method static Builder<Proverb> pending() Filtra refranes pendientes de moderación
  */
-class Proverb extends Model
+class Proverb extends Model implements SocialPublishable
 {
     use HasFactory;
 
@@ -48,6 +52,8 @@ class Proverb extends Model
         'oauth_id',
         'status',
         'featured',
+        'auto_share',
+        'published_at',
         'related_page_id',
     ];
 
@@ -67,7 +73,21 @@ class Proverb extends Model
         return [
             'status' => SuggestionStatus::class,
             'featured' => 'boolean',
+            'auto_share' => 'boolean',
+            'published_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Asigna automáticamente `published_at` cuando se aprueba un refrán sin fecha programada.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Proverb $proverb): void {
+            if ($proverb->status === SuggestionStatus::Approved && $proverb->published_at === null) {
+                $proverb->published_at = now();
+            }
+        });
     }
 
     // =========================================================
@@ -75,14 +95,19 @@ class Proverb extends Model
     // =========================================================
 
     /**
-     * Filtra refranes aprobados para su visualización pública.
+     * Filtra refranes aprobados y con fecha de publicación vigente para su visualización pública.
      *
      * @param  Builder<Proverb>  $query
      * @return Builder<Proverb>
      */
     public function scopeApproved(Builder $query): Builder
     {
-        return $query->where('status', SuggestionStatus::Approved);
+        return $query
+            ->where($query->qualifyColumn('status'), SuggestionStatus::Approved)
+            ->where(function (Builder $q): void {
+                $q->whereNull($q->qualifyColumn('published_at'))
+                    ->orWhere($q->qualifyColumn('published_at'), '<=', now());
+            });
     }
 
     /**
@@ -108,5 +133,37 @@ class Proverb extends Model
     public function relatedPage(): BelongsTo
     {
         return $this->belongsTo(Page::class, 'related_page_id');
+    }
+
+    /**
+     * Envíos registrados en la cola/historial de difusión en redes sociales.
+     *
+     * @return MorphMany<SocialPublication, $this>
+     */
+    public function socialPublications(): MorphMany
+    {
+        return $this->morphMany(SocialPublication::class, 'publishable')->latest();
+    }
+
+    public function isPublishedNow(): bool
+    {
+        return $this->status === SuggestionStatus::Approved
+            && ($this->published_at === null || $this->published_at->lte(now()));
+    }
+
+    public function isEligibleForSocialEnqueue(): bool
+    {
+        return $this->status === SuggestionStatus::Approved
+            && (bool) ($this->auto_share ?? true);
+    }
+
+    public function socialScheduledFor(): ?Carbon
+    {
+        return $this->published_at;
+    }
+
+    public function toSocialMessage(): SocialMessage
+    {
+        return app(SocialMessageBuilder::class)->forProverb($this);
     }
 }

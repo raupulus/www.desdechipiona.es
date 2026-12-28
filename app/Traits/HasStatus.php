@@ -46,17 +46,31 @@ trait HasStatus
     }
 
     /**
-     * Scope para obtener contenido publicado Y activo simultáneamente.
-     * Usado en el frontend para mostrar solo contenido visible.
+     * Scope para obtener contenido publicado, activo y cuya fecha de publicación ya ha llegado.
+     * Usado en el frontend, buscador, sitemap, API pública y feed RSS para soportar publicación programada.
      *
      * @param  Builder  $query  El constructor de consultas Eloquent
-     * @return Builder Consulta filtrada por publicado y activo
+     * @return Builder Consulta filtrada por publicado, activo y fecha vigente
      */
     public function scopePublishedAndActive(Builder $query): Builder
     {
         return $query
-            ->where('status', ContentStatus::Published)
-            ->where('is_active', true);
+            ->where($query->qualifyColumn('status'), ContentStatus::Published)
+            ->where($query->qualifyColumn('is_active'), true)
+            ->where(function (Builder $q): void {
+                $q->whereNull($q->qualifyColumn('published_at'))
+                    ->orWhere($q->qualifyColumn('published_at'), '<=', now());
+            });
+    }
+
+    /**
+     * Comprueba si el contenido está publicado, activo y vigente en este instante (`published_at <= now()`).
+     */
+    public function isPublishedNow(): bool
+    {
+        return $this->status === ContentStatus::Published
+            && (bool) ($this->is_active ?? true)
+            && ($this->published_at === null || $this->published_at->lte(now()));
     }
 
     /**

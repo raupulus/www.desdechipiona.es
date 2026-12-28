@@ -107,6 +107,8 @@ class ProverbIngestionHandler implements ContentCollectionHandler
             'author_email' => ['nullable', 'email', 'max:191'],
             'status' => ['nullable', 'string', Rule::in($this->acceptedFilterStatuses())],
             'featured' => ['nullable', 'boolean'],
+            'auto_share' => ['nullable', 'boolean'],
+            'published_at' => ['nullable', 'date'],
             'related_page' => ['nullable', 'string', 'max:255', Rule::exists('pages', 'slug')->whereNull('deleted_at')],
         ];
     }
@@ -201,6 +203,11 @@ class ProverbIngestionHandler implements ContentCollectionHandler
                 : null;
             $proverb->status = SuggestionStatus::from((string) ($validated['status'] ?? SuggestionStatus::Approved->value));
             $proverb->featured = ($validated['featured'] ?? null) !== null ? (bool) $validated['featured'] : false;
+            $proverb->auto_share = ($validated['auto_share'] ?? null) !== null ? (bool) $validated['auto_share'] : true;
+            if (! empty($validated['published_at']) && is_string($validated['published_at'])) {
+                $appTz = (string) config('app.timezone', 'Europe/Madrid');
+                $proverb->published_at = Carbon::parse($validated['published_at'], $appTz)->setTimezone($appTz);
+            }
             $proverb->related_page_id = $this->resolveRelatedPageId($validated['related_page'] ?? null);
             $proverb->save();
 
@@ -275,6 +282,23 @@ class ProverbIngestionHandler implements ContentCollectionHandler
                 $proverb->featured = false;
             }
 
+            if (array_key_exists('auto_share', $rawInput) && ($validated['auto_share'] ?? null) !== null) {
+                $proverb->auto_share = (bool) $validated['auto_share'];
+            } elseif (! $isPatch) {
+                $proverb->auto_share = true;
+            }
+
+            if (array_key_exists('published_at', $rawInput)) {
+                if (! empty($validated['published_at']) && is_string($validated['published_at'])) {
+                    $appTz = (string) config('app.timezone', 'Europe/Madrid');
+                    $proverb->published_at = Carbon::parse($validated['published_at'], $appTz)->setTimezone($appTz);
+                } else {
+                    $proverb->published_at = null;
+                }
+            } elseif (! $isPatch) {
+                $proverb->published_at = null;
+            }
+
             if (array_key_exists('related_page', $rawInput)) {
                 $proverb->related_page_id = $this->resolveRelatedPageId($validated['related_page'] ?? null);
             } elseif (! $isPatch) {
@@ -313,6 +337,8 @@ class ProverbIngestionHandler implements ContentCollectionHandler
             'category' => $proverb->category,
             'status' => $proverb->status->value,
             'featured' => (bool) $proverb->featured,
+            'auto_share' => (bool) ($proverb->auto_share ?? true),
+            'published_at' => $proverb->published_at?->copy()->utc()->toISOString(),
             'public_url' => route('proverbs.index'),
             'created_at' => $proverb->created_at?->copy()->utc()->toISOString(),
             'updated_at' => $proverb->updated_at?->copy()->utc()->toISOString(),
@@ -337,6 +363,8 @@ class ProverbIngestionHandler implements ContentCollectionHandler
             'author_name' => $proverb->author_name,
             'status' => $proverb->status->value,
             'featured' => (bool) $proverb->featured,
+            'auto_share' => (bool) ($proverb->auto_share ?? true),
+            'published_at' => $proverb->published_at?->copy()->utc()->toISOString(),
             'related_page' => $proverb->relatedPage ? [
                 'id' => (int) $proverb->relatedPage->id,
                 'slug' => $proverb->relatedPage->slug,

@@ -66,7 +66,7 @@
         @if($proverbs->count() > 0)
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 @foreach($proverbs as $proverb)
-                    <article class="flex flex-col justify-between rounded-2xl border border-slate-200 border-t-4 border-t-amber-600 bg-white p-6 shadow-xs">
+                    <article id="refran-{{ $proverb->id }}" class="flex flex-col justify-between rounded-2xl border border-slate-200 border-t-4 border-t-amber-600 bg-white p-6 shadow-xs scroll-mt-24">
                         <div class="space-y-3">
                             <div class="flex items-center justify-between gap-2 text-xs font-extrabold">
                                 <span class="rounded bg-amber-100 px-2.5 py-0.5 text-amber-950 uppercase">

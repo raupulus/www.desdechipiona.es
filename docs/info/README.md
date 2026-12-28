@@ -1,6 +1,6 @@
 # Documentación técnica de módulos
 
-*Última actualización: 2026-12-27*
+*Última actualización: 2026-12-28*
 
 Este directorio contiene la documentación técnica viva y detallada de cada módulo implementado en la plataforma. Cada archivo describe el objetivo, la arquitectura, los archivos involucrados, los campos, las relaciones, qué es editable desde el panel y el comportamiento de un módulo concreto.
 
@@ -21,6 +21,7 @@ Este directorio contiene la documentación técnica viva y detallada de cada mó
 | [Secciones](secciones.md) | `secciones.md` | Bloques de contenido dinámico del frontend |
 | [Configuración](configuracion.md) | `configuracion.md` | Ajustes globales del sistema (key-value) |
 | [Emails enviados](emails-enviados.md) | `emails-enviados.md` | Registro de auditoría de emails |
+| [Difusión en Redes y RSS](difusion-redes.md) | `difusion-redes.md` | Publicación programada (`published_at`), cola multicanal con goteo (Telegram) y feed RSS 2.0 (`/feed.xml`) |
 
 ### Servicios
 

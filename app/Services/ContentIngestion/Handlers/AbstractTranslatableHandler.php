@@ -77,6 +77,7 @@ abstract class AbstractTranslatableHandler implements ContentCollectionHandler
             'status' => ['nullable', 'string', Rule::in($this->acceptedFilterStatuses())],
             'is_active' => ['nullable', 'boolean'],
             'featured' => ['nullable', 'boolean'],
+            'auto_share' => ['nullable', 'boolean'],
             'image' => ['nullable', 'string', 'max:500', new ValidPublicWebpPath],
             'cover_path' => ['nullable', 'string', 'max:500', new ValidPublicWebpPath],
             'category' => ['nullable', 'string', 'max:100'],

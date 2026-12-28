@@ -1,6 +1,6 @@
 # Módulo: Comandos Artisan
 
-*Última actualización: 2026-12-27*
+*Última actualización: 2026-12-28*
 
 > Catálogo y especificación técnica exhaustiva de los comandos Artisan personalizados de la plataforma.
 
@@ -8,7 +8,7 @@
 
 ## Resumen
 
-La plataforma incluye 8 comandos Artisan personalizados en `app/Console/Commands/` para automatizar la instalación inicial, la limpieza profunda y rotación segura de claves, la carga de datos corporativos de muestra, la emisión segura de tokens administrativos de API, la importación del corpus privado de investigación de Chipiona, el saneamiento de contenidos e indicios internos, la generación del sitemap XML y la compilación de los manuales de usuario en PDF.
+La plataforma incluye 9 comandos Artisan personalizados en `app/Console/Commands/` para automatizar la instalación inicial, la limpieza profunda y rotación segura de claves, la carga de datos corporativos de muestra, la emisión segura de tokens administrativos de API, la importación del corpus privado de investigación de Chipiona, el saneamiento de contenidos e indicios internos, la generación del sitemap XML, el despacho programado en redes sociales y la compilación de los manuales de usuario en PDF.
 
 | Comando | Firma | Archivo | Propósito |
 |---------|-------|---------|-----------|
@@ -20,6 +20,7 @@ La plataforma incluye 8 comandos Artisan personalizados en `app/Console/Commands
 | **sitemap:generate** | `sitemap:generate` | `app/Console/Commands/GenerateSitemap.php` | Generación de `public/sitemap.xml` con alternates `hreflang` para todas las rutas públicas |
 | **manual:generate-pdf** | `manual:generate-pdf` | `app/Console/Commands/GenerateManualPdf.php` | Compilación de los manuales Markdown (`docs/manual/`) a PDFs corporativos con DomPDF |
 | **api:token:create** | `api:token:create {email} {name} {--abilities=content:write} {--expires-days=}` | `app/Console/Commands/CreateApiTokenCommand.php` | Emisión segura de tokens Sanctum administrativos (`content:write`) para la API de ingesta |
+| **social:dispatch** | `social:dispatch {--channel=} {--force} {--dry-run}` | `app/Console/Commands/DispatchSocialPublicationsCommand.php` | Despacha la cola de difusión en redes (Telegram) respetando fecha programada, ventana horaria (08:00–22:00) y goteo (10 min) |
 
 ---
 

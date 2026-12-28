@@ -164,6 +164,7 @@ class PageIngestionHandler extends AbstractTranslatableHandler
             $page->evidence_level = EvidenceLevel::Consolidated;
             $page->is_active = ($validated['is_active'] ?? null) !== null ? (bool) $validated['is_active'] : true;
             $page->featured = ($validated['featured'] ?? null) !== null ? (bool) $validated['featured'] : false;
+            $page->auto_share = ($validated['auto_share'] ?? null) !== null ? (bool) $validated['auto_share'] : true;
 
             $this->hydratePage($page, $validated, $rawInput, isPatch: false);
             $page->save();
@@ -197,6 +198,11 @@ class PageIngestionHandler extends AbstractTranslatableHandler
                 $page->featured = (bool) $validated['featured'];
             } elseif (! $isPatch) {
                 $page->featured = false;
+            }
+            if (array_key_exists('auto_share', $rawInput) && ($validated['auto_share'] ?? null) !== null) {
+                $page->auto_share = (bool) $validated['auto_share'];
+            } elseif (! $isPatch) {
+                $page->auto_share = true;
             }
 
             $this->hydratePage($page, $validated, $rawInput, isPatch: $isPatch);
@@ -242,6 +248,7 @@ class PageIngestionHandler extends AbstractTranslatableHandler
             'status' => $page->status->value,
             'is_active' => (bool) $page->is_active,
             'featured' => (bool) $page->featured,
+            'auto_share' => (bool) ($page->auto_share ?? true),
             'public_url' => route('pages.show', ['slug' => $page->slug]),
             'published_at' => $this->formatIsoUtc($page->published_at),
             'created_at' => $this->formatIsoUtc($page->created_at),
@@ -276,6 +283,7 @@ class PageIngestionHandler extends AbstractTranslatableHandler
             'status' => $page->status->value,
             'is_active' => (bool) $page->is_active,
             'featured' => (bool) $page->featured,
+            'auto_share' => (bool) ($page->auto_share ?? true),
             'public_url' => route('pages.show', ['slug' => $page->slug]),
             'image' => $page->image,
             'image_url' => $page->image_url,

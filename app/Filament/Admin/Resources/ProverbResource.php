@@ -2,9 +2,12 @@
 
 namespace App\Filament\Admin\Resources;
 
+use App\Enums\SocialChannel;
+use App\Enums\SocialPublicationStatus;
 use App\Enums\SuggestionStatus;
 use App\Models\Page;
 use App\Models\Proverb;
+use App\Services\SocialPublishing\SocialPublicationService;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
@@ -108,6 +111,12 @@ class ProverbResource extends Resource
                 ->maxLength(191),
             Forms\Components\Toggle::make('featured')
                 ->label(__('filament.featured')),
+            Forms\Components\Toggle::make('auto_share')
+                ->label(__('filament.auto_share'))
+                ->helperText(__('filament.auto_share_help'))
+                ->default(true),
+            Forms\Components\DateTimePicker::make('published_at')
+                ->label(__('filament.published_at')),
         ]);
     }
 
@@ -136,6 +145,12 @@ class ProverbResource extends Resource
                     ->label(__('filament.featured'))
                     ->boolean()
                     ->toggleable(isToggledHiddenByDefault: true),
+                Tables\Columns\TextColumn::make('published_at')
+                    ->label(__('filament.published_at'))
+                    ->dateTime('d/m/Y H:i')
+                    ->placeholder('—')
+                    ->sortable()
+                    ->toggleable(),
             ])
             ->filters([
                 Tables\Filters\SelectFilter::make('status')
@@ -170,6 +185,19 @@ class ProverbResource extends Resource
                         ->action(function (Proverb $record): void {
                             $record->update(['status' => SuggestionStatus::Rejected]);
                             Notification::make()->title(__('filament.status_updated'))->warning()->send();
+                        }),
+                    Action::make('enqueue_social')
+                        ->label(__('filament.enqueue_social'))
+                        ->icon('heroicon-o-megaphone')
+                        ->color('info')
+                        ->visible(fn (Proverb $record): bool => $record->status === SuggestionStatus::Approved)
+                        ->action(function (Proverb $record): void {
+                            $publication = app(SocialPublicationService::class)->enqueueManual($record, SocialChannel::Telegram);
+                            if ($publication->status === SocialPublicationStatus::Sent) {
+                                Notification::make()->title(__('filament.social_already_sent'))->warning()->send();
+                            } else {
+                                Notification::make()->title(__('filament.social_enqueued_success'))->success()->send();
+                            }
                         }),
                     EditAction::make(),
                     DeleteAction::make(),

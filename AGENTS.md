@@ -168,6 +168,7 @@ Consulte la especificación detallada en [commands.md](docs/info/commands.md).
 | `php artisan sitemap:generate` | Generación de `public/sitemap.xml` con alternates hreflang para todas las rutas públicas |
 | `php artisan manual:generate-pdf` | Compilación de los manuales Markdown a PDFs corporativos |
 | `php artisan api:token:create {email} {name} {--abilities=content:write} {--expires-days=}` | Emisión segura de tokens Sanctum administrativos (`content:write`) para la API de ingesta |
+| `php artisan social:dispatch {--channel=} {--force} {--dry-run}` | Despacho programado en redes sociales (Telegram) respetando ventana horaria e intervalo de goteo |
 
 ---
 
@@ -211,6 +212,7 @@ La documentación de cada módulo se encuentra en `docs/info/`. **Es obligatorio
 | [COMPONENTS.md](docs/info/COMPONENTS.md) | Catálogo de componentes Blade UI reutilizables y directrices |
 | [DESIGN.md](docs/info/DESIGN.md) | Especificación de diseño, esquema Tailwind CSS v4 y layout |
 | [datos-redes.md](docs/info/datos-redes.md) | Kit de identidad, copys con gancho y especificaciones para redes y repositorios |
+| [difusion-redes.md](docs/info/difusion-redes.md) | Publicación programada (`published_at`), cola multicanal con goteo (Telegram) y feed RSS 2.0 (`/feed.xml`) |
 | [commands.md](docs/info/commands.md) | Especificación completa de comandos Artisan personalizados |
 | [apis/README.md](docs/info/apis/README.md) | Arquitectura y consumo de APIs externas en la aplicación |
 | [usuarios.md](docs/info/usuarios.md) | Gestión de usuarios, roles y autenticación |

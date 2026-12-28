@@ -149,6 +149,7 @@ class NewsIngestionHandler extends AbstractTranslatableHandler
             $news->evidence_level = EvidenceLevel::Documented;
             $news->is_active = ($validated['is_active'] ?? null) !== null ? (bool) $validated['is_active'] : true;
             $news->featured = ($validated['featured'] ?? null) !== null ? (bool) $validated['featured'] : false;
+            $news->auto_share = ($validated['auto_share'] ?? null) !== null ? (bool) $validated['auto_share'] : true;
 
             $this->hydrateNews($news, $validated, $rawInput, isPatch: false);
             $news->save();
@@ -182,6 +183,11 @@ class NewsIngestionHandler extends AbstractTranslatableHandler
                 $news->featured = (bool) $validated['featured'];
             } elseif (! $isPatch) {
                 $news->featured = false;
+            }
+            if (array_key_exists('auto_share', $rawInput) && ($validated['auto_share'] ?? null) !== null) {
+                $news->auto_share = (bool) $validated['auto_share'];
+            } elseif (! $isPatch) {
+                $news->auto_share = true;
             }
 
             $this->hydrateNews($news, $validated, $rawInput, isPatch: $isPatch);
@@ -225,6 +231,7 @@ class NewsIngestionHandler extends AbstractTranslatableHandler
             'status' => $news->status->value,
             'is_active' => (bool) $news->is_active,
             'featured' => (bool) $news->featured,
+            'auto_share' => (bool) ($news->auto_share ?? true),
             'public_url' => route('news.show', ['slug' => $news->slug]),
             'published_at' => $this->formatIsoUtc($news->published_at),
             'created_at' => $this->formatIsoUtc($news->created_at),
@@ -258,6 +265,7 @@ class NewsIngestionHandler extends AbstractTranslatableHandler
             'status' => $news->status->value,
             'is_active' => (bool) $news->is_active,
             'featured' => (bool) $news->featured,
+            'auto_share' => (bool) ($news->auto_share ?? true),
             'public_url' => route('news.show', ['slug' => $news->slug]),
             'image' => $news->image,
             'image_url' => $news->image_url,

@@ -71,6 +71,7 @@
                     <a href="{{ setting('youtube_url', 'https://www.youtube.com/@desdechipiona') }}" target="_blank" rel="noopener noreferrer" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-300 hover:text-white hover:border-rose-500">YouTube</a>
                     <a href="{{ setting('gitlab_url', 'https://gitlab.com/raupulus/www.desdechipiona.es') }}" target="_blank" rel="noopener noreferrer" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-300 hover:text-white hover:border-orange-500">GitLab</a>
                     <a href="{{ setting('github_url', 'https://github.com/raupulus/www.desdechipiona.es') }}" target="_blank" rel="noopener noreferrer" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-300 hover:text-white hover:border-slate-400">GitHub</a>
+                    <a href="{{ route('feed.index') }}" class="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-amber-300 hover:text-white hover:border-amber-500">RSS</a>
                 </div>
                 <div class="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-3 text-xs text-slate-300 space-y-1.5">
                     <p>{{ __('messages.footer_content_license') }}</p>

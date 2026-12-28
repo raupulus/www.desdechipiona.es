@@ -2,8 +2,11 @@
 
 namespace App\Models;
 
+use App\Contracts\SocialPublishable;
 use App\Enums\ContentStatus;
 use App\Enums\EvidenceLevel;
+use App\Services\SocialPublishing\SocialMessage;
+use App\Services\SocialPublishing\SocialMessageBuilder;
 use App\Traits\BelongsToUser;
 use App\Traits\CleansUpStorageFiles;
 use App\Traits\HasSeo;
@@ -65,7 +68,7 @@ use Spatie\Translatable\HasTranslations;
  * @method static \Illuminate\Database\Eloquent\Builder<News> publishedAndActive() Filtra noticias publicadas, activas y con fecha de publicación válida
  * @method static \Illuminate\Database\Eloquent\Builder<News> draft() Filtra noticias en borrador
  */
-class News extends Model
+class News extends Model implements SocialPublishable
 {
     use BelongsToUser, CleansUpStorageFiles, HasFactory, HasSeo, HasSlug, HasStatus, HasTranslations, SanitizesHtmlContent, SoftDeletes;
 
@@ -102,6 +105,7 @@ class News extends Model
         'status',
         'is_active',
         'featured',
+        'auto_share',
         'user_id',
         'seo_title',
         'seo_description',
@@ -119,6 +123,7 @@ class News extends Model
         return [
             'is_active' => 'boolean',
             'featured' => 'boolean',
+            'auto_share' => 'boolean',
             'published_at' => 'datetime',
             'status' => ContentStatus::class,
             'evidence_level' => EvidenceLevel::class,
@@ -276,5 +281,32 @@ class News extends Model
     public function comments(): MorphMany
     {
         return $this->morphMany(Comment::class, 'commentable')->latest();
+    }
+
+    /**
+     * Envíos registrados en la cola/historial de difusión en redes sociales.
+     *
+     * @return MorphMany<SocialPublication, $this>
+     */
+    public function socialPublications(): MorphMany
+    {
+        return $this->morphMany(SocialPublication::class, 'publishable')->latest();
+    }
+
+    public function isEligibleForSocialEnqueue(): bool
+    {
+        return $this->status === ContentStatus::Published
+            && (bool) $this->is_active
+            && (bool) ($this->auto_share ?? true);
+    }
+
+    public function socialScheduledFor(): ?Carbon
+    {
+        return $this->published_at;
+    }
+
+    public function toSocialMessage(): SocialMessage
+    {
+        return app(SocialMessageBuilder::class)->forNews($this);
     }
 }

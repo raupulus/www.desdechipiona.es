@@ -99,6 +99,7 @@
 <link rel="icon" type="image/webp" sizes="32x32" href="{{ asset('images/logos/logo-32x32.webp') }}" />
 <link rel="icon" type="image/webp" sizes="16x16" href="{{ asset('images/logos/logo-16x16.webp') }}" />
 <link rel="manifest" href="{{ asset('site.webmanifest') }}" />
+<link rel="alternate" type="application/rss+xml" title="{{ setting('site_title', config('app.name')) }} — RSS" href="{{ route('feed.index') }}" />
 @if($adsenseEnabled && $adsensePublisherId !== '')
 <script>
     window.dataLayer = window.dataLayer || [];

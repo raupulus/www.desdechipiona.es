@@ -16,7 +16,9 @@ use App\Models\Section;
 use App\Models\SentEmail;
 use App\Models\Setting;
 use App\Models\Slide;
+use App\Models\SocialPublication;
 use App\Models\User;
+use App\Observers\SocialPublishableObserver;
 use App\Policies\ApiTokenPolicy;
 use App\Policies\CategoryPolicy;
 use App\Policies\CommentPolicy;
@@ -31,9 +33,11 @@ use App\Policies\SectionPolicy;
 use App\Policies\SentEmailPolicy;
 use App\Policies\SettingPolicy;
 use App\Policies\SlidePolicy;
+use App\Policies\SocialPublicationPolicy;
 use App\Policies\UserPolicy;
 use App\Services\SeoService;
 use App\Services\SettingService;
+use App\Services\SocialPublishing\SocialPublisherRegistry;
 use App\Support\Auth\TokenAbilities;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
@@ -52,6 +56,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->scoped(SeoService::class);
         $this->app->singleton(SettingService::class);
+        $this->app->singleton(SocialPublisherRegistry::class);
     }
 
     /**
@@ -85,6 +90,12 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Proverb::class, ProverbPolicy::class);
         Gate::policy(OfficialPhone::class, OfficialPhonePolicy::class);
         Gate::policy(ApiToken::class, ApiTokenPolicy::class);
+        Gate::policy(SocialPublication::class, SocialPublicationPolicy::class);
+
+        News::observe(SocialPublishableObserver::class);
+        Page::observe(SocialPublishableObserver::class);
+        Proverb::observe(SocialPublishableObserver::class);
+        Post::observe(SocialPublishableObserver::class);
 
         $this->configureContentIngestionRateLimiters();
     }

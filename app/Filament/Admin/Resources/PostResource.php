@@ -194,6 +194,10 @@ class PostResource extends Resource
                 ->default(true),
             Forms\Components\Toggle::make('featured')
                 ->label(__('filament.featured')),
+            Forms\Components\Toggle::make('auto_share')
+                ->label(__('filament.auto_share'))
+                ->helperText(__('filament.auto_share_help'))
+                ->default(true),
 
             // 6. Fecha de publicación
             Forms\Components\DateTimePicker::make('published_at')

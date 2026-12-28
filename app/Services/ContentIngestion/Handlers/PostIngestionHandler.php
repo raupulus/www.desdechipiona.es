@@ -119,6 +119,7 @@ class PostIngestionHandler extends AbstractTranslatableHandler
             $post->status = ContentStatus::from((string) ($validated['status'] ?? ContentStatus::Draft->value));
             $post->is_active = ($validated['is_active'] ?? null) !== null ? (bool) $validated['is_active'] : true;
             $post->featured = ($validated['featured'] ?? null) !== null ? (bool) $validated['featured'] : false;
+            $post->auto_share = ($validated['auto_share'] ?? null) !== null ? (bool) $validated['auto_share'] : true;
 
             $this->hydratePost($post, $validated, $rawInput, isPatch: false);
             $post->save();
@@ -152,6 +153,11 @@ class PostIngestionHandler extends AbstractTranslatableHandler
                 $post->featured = (bool) $validated['featured'];
             } elseif (! $isPatch) {
                 $post->featured = false;
+            }
+            if (array_key_exists('auto_share', $rawInput) && ($validated['auto_share'] ?? null) !== null) {
+                $post->auto_share = (bool) $validated['auto_share'];
+            } elseif (! $isPatch) {
+                $post->auto_share = true;
             }
 
             $this->hydratePost($post, $validated, $rawInput, isPatch: $isPatch);
@@ -194,6 +200,7 @@ class PostIngestionHandler extends AbstractTranslatableHandler
             'status' => $post->status->value,
             'is_active' => (bool) $post->is_active,
             'featured' => (bool) $post->featured,
+            'auto_share' => (bool) ($post->auto_share ?? true),
             'public_url' => route('api.v1.posts.show', ['slug' => $post->slug]),
             'published_at' => $this->formatIsoUtc($post->published_at),
             'created_at' => $this->formatIsoUtc($post->created_at),
@@ -227,6 +234,7 @@ class PostIngestionHandler extends AbstractTranslatableHandler
             'status' => $post->status->value,
             'is_active' => (bool) $post->is_active,
             'featured' => (bool) $post->featured,
+            'auto_share' => (bool) ($post->auto_share ?? true),
             'public_url' => route('api.v1.posts.show', ['slug' => $post->slug]),
             'image' => $post->image,
             'image_url' => $post->image_url,

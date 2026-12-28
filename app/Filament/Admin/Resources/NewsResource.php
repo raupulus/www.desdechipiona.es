@@ -4,10 +4,14 @@ namespace App\Filament\Admin\Resources;
 
 use App\Enums\ContentStatus;
 use App\Enums\EvidenceLevel;
+use App\Enums\SocialChannel;
+use App\Enums\SocialPublicationStatus;
 use App\Filament\Admin\Resources\RelationManagers\CorrectionRequestsRelationManager;
 use App\Filament\Components\ImageCropField;
 use App\Models\News;
 use App\Models\Page;
+use App\Services\SocialPublishing\SocialPublicationService;
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
@@ -17,6 +21,7 @@ use Filament\Actions\ForceDeleteBulkAction;
 use Filament\Actions\RestoreAction;
 use Filament\Actions\RestoreBulkAction;
 use Filament\Forms;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\PageRegistration;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
@@ -248,6 +253,10 @@ class NewsResource extends Resource
                 ->default(true),
             Forms\Components\Toggle::make('featured')
                 ->label(__('filament.featured')),
+            Forms\Components\Toggle::make('auto_share')
+                ->label(__('filament.auto_share'))
+                ->helperText(__('filament.auto_share_help'))
+                ->default(true),
             Forms\Components\DateTimePicker::make('published_at')
                 ->label(__('filament.published_at')),
         ]);
@@ -282,7 +291,7 @@ class NewsResource extends Resource
                 ->toggleable(isToggledHiddenByDefault: true),
             Tables\Columns\TextColumn::make('published_at')
                 ->label(__('filament.published_at'))
-                ->dateTime('d/m/Y')
+                ->dateTime('d/m/Y H:i')
                 ->sortable(),
         ])->defaultSort('published_at', 'desc')
             ->filters([
@@ -295,6 +304,19 @@ class NewsResource extends Resource
                 Tables\Filters\TrashedFilter::make(),
             ])->actions([
                 ActionGroup::make([
+                    Action::make('enqueue_social')
+                        ->label(__('filament.enqueue_social'))
+                        ->icon('heroicon-o-megaphone')
+                        ->color('info')
+                        ->visible(fn (News $record): bool => $record->status === ContentStatus::Published && $record->is_active && ! $record->trashed())
+                        ->action(function (News $record): void {
+                            $publication = app(SocialPublicationService::class)->enqueueManual($record, SocialChannel::Telegram);
+                            if ($publication->status === SocialPublicationStatus::Sent) {
+                                Notification::make()->title(__('filament.social_already_sent'))->warning()->send();
+                            } else {
+                                Notification::make()->title(__('filament.social_enqueued_success'))->success()->send();
+                            }
+                        }),
                     EditAction::make(),
                     DeleteAction::make(),
                     RestoreAction::make(),
