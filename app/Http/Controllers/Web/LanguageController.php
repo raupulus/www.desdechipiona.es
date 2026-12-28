@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\SafeRedirect;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -28,18 +29,7 @@ class LanguageController extends Controller
             app()->setLocale($locale);
         }
 
-        $previousUrl = url()->previous(route('home'));
-        $appHost = parse_url(config('app.url'), PHP_URL_HOST);
-        $prevHost = parse_url($previousUrl, PHP_URL_HOST);
-        $prevScheme = strtolower((string) parse_url($previousUrl, PHP_URL_SCHEME));
-
-        if (
-            str_starts_with($previousUrl, '//')
-            || ($prevScheme !== '' && ! in_array($prevScheme, ['http', 'https'], true))
-            || (! empty($prevHost) && $prevHost !== $appHost && $prevHost !== $request->getHost())
-        ) {
-            $previousUrl = route('home');
-        }
+        $previousUrl = SafeRedirect::toLocalUrl($request, url()->previous(route('home')));
 
         return redirect()->to($previousUrl)->withHeaders(['Content-Language' => app()->getLocale()]);
     }

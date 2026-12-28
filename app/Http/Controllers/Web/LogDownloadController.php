@@ -23,12 +23,23 @@ class LogDownloadController extends Controller
         $user = auth()->user();
         abort_unless($user && $user->is_active && $user->isSuperAdmin(), 403);
 
-        $path = storage_path('logs/'.basename($filename));
+        $safeName = basename($filename);
+        abort_unless(str_ends_with(strtolower($safeName), '.log'), 403);
+
+        $path = storage_path('logs/'.$safeName);
+        abort_if(is_link($path), 403);
+
         $realPath = realpath($path);
         $logsDir = realpath(storage_path('logs'));
 
-        // Prevenir path traversal
-        abort_unless($realPath && str_starts_with($realPath, $logsDir), 403);
+        // Prevenir path traversal y lectura fuera de storage/logs/
+        abort_unless(
+            $realPath !== false
+            && $logsDir !== false
+            && str_starts_with($realPath, $logsDir.DIRECTORY_SEPARATOR)
+            && is_file($realPath),
+            403
+        );
         abort_unless(File::exists($realPath), 404);
 
         return response()->download($realPath);

@@ -84,11 +84,10 @@ class ViewLogs extends Page
      */
     public function viewLog(string $filename): void
     {
-        $path = storage_path('logs/'.basename($filename));
-        $realPath = realpath($path);
-        $logsDir = realpath(storage_path('logs'));
+        abort_unless(static::canAccess(), 403);
 
-        if (! $realPath || ! $logsDir || ! str_starts_with($realPath, $logsDir) || ! File::exists($realPath)) {
+        $realPath = $this->resolveSafeLogPath($filename);
+        if ($realPath === null) {
             Notification::make()->title(__('filament.view_logs_not_found'))->danger()->send();
 
             return;
@@ -111,7 +110,7 @@ class ViewLogs extends Page
             $this->logContent = implode('', $lines);
         } catch (\Throwable $e) {
             report($e);
-            Notification::make()->title(__('filament.action_failed'))->body($e->getMessage())->danger()->send();
+            Notification::make()->title(__('filament.action_failed'))->danger()->send();
         }
     }
 
@@ -120,11 +119,10 @@ class ViewLogs extends Page
      */
     public function downloadLog(string $filename): ?StreamedResponse
     {
-        $path = storage_path('logs/'.basename($filename));
-        $realPath = realpath($path);
-        $logsDir = realpath(storage_path('logs'));
+        abort_unless(static::canAccess(), 403);
 
-        if (! $realPath || ! $logsDir || ! str_starts_with($realPath, $logsDir) || ! File::exists($realPath)) {
+        $realPath = $this->resolveSafeLogPath($filename);
+        if ($realPath === null) {
             Notification::make()->title(__('filament.view_logs_not_found'))->danger()->send();
 
             return null;
@@ -136,7 +134,38 @@ class ViewLogs extends Page
                 fpassthru($stream);
                 fclose($stream);
             }
-        }, basename($filename));
+        }, basename($realPath));
+    }
+
+    /**
+     * Resuelve de forma segura una ruta de archivo `.log` estrictamente dentro de `storage/logs/`.
+     */
+    private function resolveSafeLogPath(string $filename): ?string
+    {
+        $safeName = basename($filename);
+        if (! str_ends_with(strtolower($safeName), '.log')) {
+            return null;
+        }
+
+        $candidate = storage_path('logs/'.$safeName);
+        if (is_link($candidate)) {
+            return null;
+        }
+
+        $realPath = realpath($candidate);
+        $logsDir = realpath(storage_path('logs'));
+
+        if (
+            $realPath === false
+            || $logsDir === false
+            || ! str_starts_with($realPath, $logsDir.DIRECTORY_SEPARATOR)
+            || ! is_file($realPath)
+            || ! File::exists($realPath)
+        ) {
+            return null;
+        }
+
+        return $realPath;
     }
 
     /**

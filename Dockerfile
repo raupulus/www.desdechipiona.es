@@ -1,13 +1,18 @@
 # Imagen base de PHP 8.5 con FPM para desarrollo y producción
 FROM php:8.5-fpm-alpine
 
-# Instalar dependencias del sistema, Node.js/pnpm y extensiones PHP requeridas por Laravel
+# Instalar dependencias del sistema, Node.js/pnpm y extensiones PHP requeridas por Laravel (incl. Imagick + GD WebP)
 RUN apk add --no-cache \
         bash \
         curl \
+        freetype-dev \
         git \
         icu-dev \
+        imagemagick \
+        imagemagick-dev \
+        libjpeg-turbo-dev \
         libpng-dev \
+        libwebp-dev \
         libxml2-dev \
         nodejs \
         npm \
@@ -16,6 +21,7 @@ RUN apk add --no-cache \
         unzip \
         zip \
     && apk add --no-cache --virtual .build-deps $PHPIZE_DEPS \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install \
         bcmath \
         exif \
@@ -27,8 +33,8 @@ RUN apk add --no-cache \
         pdo \
         pdo_pgsql \
         xml \
-    && pecl install redis \
-    && docker-php-ext-enable redis \
+    && pecl install redis imagick \
+    && docker-php-ext-enable redis imagick \
     && apk del .build-deps \
     && npm install -g pnpm@10.6.5
 

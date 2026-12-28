@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
+use App\Support\SafeRedirect;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -11,7 +12,7 @@ use Laravel\Socialite\Facades\Socialite;
 use Throwable;
 
 /**
- * Controlador de identificación pública ligera (Facebook / Google) sin cuentas locales.
+ * Controlador de identificación pública ligera (Facebook / Google / Telegram) sin cuentas locales.
  * Guarda temporalmente la identidad verificada en sesión (`public_social_identity`)
  * para que el visitante pueda comentar, proponer correcciones, aportar contenido o subir refranes
  * sin necesidad de registrarse ni recordar contraseñas.
@@ -35,14 +36,7 @@ class SocialIdentityController extends Controller
     {
         abort_unless(in_array($provider, self::ALLOWED_PROVIDERS, true), 404);
 
-        $previousUrl = url()->previous(route('home'));
-        $appHost = parse_url(config('app.url'), PHP_URL_HOST);
-        $prevHost = parse_url($previousUrl, PHP_URL_HOST);
-
-        if (! empty($prevHost) && $prevHost !== $appHost && $prevHost !== $request->getHost()) {
-            $previousUrl = route('home');
-        }
-
+        $previousUrl = SafeRedirect::toLocalUrl($request, url()->previous(route('home')));
         $request->session()->put('social_intended_url', $previousUrl);
 
         $clientId = config("services.{$provider}.client_id");
@@ -53,6 +47,7 @@ class SocialIdentityController extends Controller
                 abort(503, 'El servicio de autenticación social no está configurado.');
             }
 
+            $request->session()->regenerate();
             $request->session()->put('public_social_identity', [
                 'provider' => $provider,
                 'id' => 'local-'.$provider.'-visitor',
@@ -81,6 +76,7 @@ class SocialIdentityController extends Controller
             $rawEmail = $socialUser->getEmail();
             $rawAvatar = $socialUser->getAvatar();
 
+            $request->session()->regenerate();
             $request->session()->put('public_social_identity', [
                 'provider' => $provider,
                 'id' => Str::limit((string) $socialUser->getId(), 191, ''),
@@ -118,6 +114,7 @@ class SocialIdentityController extends Controller
                 abort(503, 'El servicio de identificación con Telegram no está configurado.');
             }
 
+            $request->session()->regenerate();
             $request->session()->put('public_social_identity', [
                 'provider' => 'telegram',
                 'id' => 'local-telegram-visitor',
@@ -187,10 +184,9 @@ class SocialIdentityController extends Controller
         $displayName = $fullName !== '' ? $fullName : ($username !== '' ? $username : 'Vecino de Chipiona');
 
         $rawAvatar = $signedData['photo_url'] ?? null;
-        $safeAvatar = is_string($rawAvatar) && str_starts_with($rawAvatar, 'https://')
-            ? Str::limit($rawAvatar, 512, '')
-            : null;
+        $safeAvatar = $this->sanitizeTelegramAvatarUrl(is_string($rawAvatar) ? $rawAvatar : null);
 
+        $request->session()->regenerate();
         $request->session()->put('public_social_identity', [
             'provider' => 'telegram',
             'id' => Str::limit($telegramId, 191, ''),
@@ -203,47 +199,47 @@ class SocialIdentityController extends Controller
     }
 
     /**
-     * Valida que una URL de retorno pertenezca al mismo dominio para prevenir Open Redirect.
-     */
-    private function sanitizeReturnUrl(Request $request, string $url): string
-    {
-        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
-        $urlHost = parse_url($url, PHP_URL_HOST);
-        $urlScheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
-
-        if (
-            $url === ''
-            || str_starts_with($url, '//')
-            || ($urlScheme !== '' && ! in_array($urlScheme, ['http', 'https'], true))
-            || (! empty($urlHost) && $urlHost !== $appHost && $urlHost !== $request->getHost())
-        ) {
-            return route('home');
-        }
-
-        return $url;
-    }
-
-    /**
      * Elimina la identidad social ligera de la sesión actual.
      */
     public function disconnect(Request $request): RedirectResponse
     {
         $request->session()->forget('public_social_identity');
 
-        $previousUrl = url()->previous(route('home'));
-        $appHost = parse_url(config('app.url'), PHP_URL_HOST);
-        $prevHost = parse_url($previousUrl, PHP_URL_HOST);
-        $prevScheme = strtolower((string) parse_url($previousUrl, PHP_URL_SCHEME));
-
-        if (
-            str_starts_with($previousUrl, '//')
-            || ($prevScheme !== '' && ! in_array($prevScheme, ['http', 'https'], true))
-            || (! empty($prevHost) && $prevHost !== $appHost && $prevHost !== $request->getHost())
-        ) {
-            $previousUrl = route('home');
-        }
+        $previousUrl = SafeRedirect::toLocalUrl($request, url()->previous(route('home')));
 
         return redirect()->to($previousUrl);
+    }
+
+    /**
+     * Permite únicamente URLs HTTPS pertenecientes a dominios oficiales de Telegram para el avatar.
+     */
+    private function sanitizeTelegramAvatarUrl(?string $url): ?string
+    {
+        if ($url === null || ! str_starts_with($url, 'https://')) {
+            return null;
+        }
+
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if ($host === '') {
+            return null;
+        }
+
+        $allowedSuffixes = ['t.me', 'telegram.org', 'telesco.pe', 'telegram-cdn.org'];
+        foreach ($allowedSuffixes as $suffix) {
+            if ($host === $suffix || str_ends_with($host, '.'.$suffix)) {
+                return Str::limit($url, 512, '');
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Valida que una URL de retorno pertenezca al mismo dominio para prevenir Open Redirect.
+     */
+    private function sanitizeReturnUrl(Request $request, string $url): string
+    {
+        return SafeRedirect::toLocalUrl($request, $url);
     }
 
     /**
@@ -252,18 +248,7 @@ class SocialIdentityController extends Controller
     private function safeIntendedUrl(Request $request): string
     {
         $url = (string) $request->session()->pull('social_intended_url', route('home'));
-        $appHost = parse_url(config('app.url'), PHP_URL_HOST);
-        $urlHost = parse_url($url, PHP_URL_HOST);
-        $urlScheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
 
-        if (
-            str_starts_with($url, '//')
-            || ($urlScheme !== '' && ! in_array($urlScheme, ['http', 'https'], true))
-            || (! empty($urlHost) && $urlHost !== $appHost && $urlHost !== $request->getHost())
-        ) {
-            return route('home');
-        }
-
-        return $url;
+        return SafeRedirect::toLocalUrl($request, $url);
     }
 }
