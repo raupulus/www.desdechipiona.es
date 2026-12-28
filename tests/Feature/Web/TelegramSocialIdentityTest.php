@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Web;
 
+use App\Models\News;
+use App\Models\Page;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -119,7 +121,36 @@ class TelegramSocialIdentityTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('https://telegram.org/js/telegram-widget.js?22', false);
-        $response->assertSee('data-telegram-login="DesdeChipionaBot"', false);
+        $response->assertSee('data-telegram-login-button="DesdeChipionaBot"', false);
+        $response->assertSee('var botId = "123456789";', false);
+        $response->assertDontSee('TEST_TELEGRAM_BOT_SECRET_TOKEN', false);
+    }
+
+    public function test_news_and_page_views_render_telegram_button_in_both_corrections_and_comments_without_duplicating_script(): void
+    {
+        config([
+            'services.telegram.bot_username' => 'DesdeChipionaBot',
+            'services.telegram.bot_token' => '123456789:TEST_TELEGRAM_BOT_SECRET_TOKEN',
+        ]);
+
+        $news = News::factory()->published()->create();
+        $newsResponse = $this->get(route('news.show', $news->slug));
+        $newsResponse->assertOk();
+        $newsHtml = $newsResponse->getContent();
+
+        $this->assertSame(2, substr_count($newsHtml, 'data-telegram-login-button="DesdeChipionaBot"'));
+        $this->assertSame(1, substr_count($newsHtml, 'https://telegram.org/js/telegram-widget.js?22'));
+        $this->assertStringNotContainsString('TEST_TELEGRAM_BOT_SECRET_TOKEN', $newsHtml);
+        $this->assertStringContainsString('https://oauth.telegram.org', (string) $newsResponse->headers->get('Content-Security-Policy'));
+
+        $page = Page::factory()->published()->create();
+        $pageResponse = $this->get(route('pages.show', $page->slug));
+        $pageResponse->assertOk();
+        $pageHtml = $pageResponse->getContent();
+
+        $this->assertSame(2, substr_count($pageHtml, 'data-telegram-login-button="DesdeChipionaBot"'));
+        $this->assertSame(1, substr_count($pageHtml, 'https://telegram.org/js/telegram-widget.js?22'));
+        $this->assertStringNotContainsString('TEST_TELEGRAM_BOT_SECRET_TOKEN', $pageHtml);
     }
 
     /**

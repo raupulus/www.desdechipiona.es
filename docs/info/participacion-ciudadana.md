@@ -1,9 +1,11 @@
 # Módulo de Participación Ciudadana y Refranero (`correction_requests`, `content_suggestions`, `proverbs`, `comments`)
 
-*Última actualización: 2026-12-07*
+*Última actualización: 2026-12-28*
 
 ## 1. Resumen del Módulo
-Gestiona la participación de los vecinos y lectores de **Desde Chipiona** sin cuentas ni contraseñas locales: propuestas de corrección sobre páginas y noticias, sugerencias extensas de nuevos contenidos, refranero popular y comentarios públicos, exigiendo en todos los formularios **identificación previa obligatoria en un clic mediante Google OAuth o Telegram Login Widget** (`session('public_social_identity')`), moderación previa y protección Cloudflare Turnstile contra el spam.
+Gestiona la participación de los vecinos y lectores de **Desde Chipiona** sin cuentas ni contraseñas locales: propuestas de corrección sobre páginas y noticias, sugerencias extensas de nuevos contenidos, refranero popular y comentarios públicos, exigiendo en todos los formularios **identificación previa obligatoria en un clic mediante Google OAuth o Telegram Login (`Telegram.Login.auth`)** (`session('public_social_identity')`), moderación previa y protección Cloudflare Turnstile contra el spam.
+
+> El componente `social-identity-banner.blade.php` carga `telegram-widget.js?22` una única vez por página (`@once`) y dispara `window.Telegram.Login.auth({ bot_id, lang })` desde un botón propio por cada bloque (evitando la colisión de ID único del modo `<script data-telegram-login>` cuando coexisten los bloques de correcciones y comentarios en una misma página).
 
 ## 2. Archivos Principales Involucrados
 
