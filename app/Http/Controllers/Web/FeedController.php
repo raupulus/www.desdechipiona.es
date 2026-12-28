@@ -41,10 +41,10 @@ class FeedController extends Controller
                 ->limit(self::MAX_ITEMS)
                 ->get()
                 ->each(function (News $news) use ($items): void {
-                    $title = (string) ($news->getTranslation('title', 'es') ?: $news->slug);
-                    $description = trim((string) ($news->getTranslation('excerpt', 'es') ?: ''));
+                    $title = $this->cleanXmlText((string) ($news->getTranslation('title', 'es') ?: $news->slug));
+                    $description = $this->cleanXmlText((string) ($news->getTranslation('excerpt', 'es') ?: ''));
                     if ($description === '') {
-                        $description = Str::limit(trim(strip_tags($news->rendered_content)), 320);
+                        $description = Str::limit($this->cleanXmlText(strip_tags($news->rendered_content)), 320);
                     }
 
                     $publishedAt = $news->published_at ?? $news->created_at ?? now();
@@ -56,7 +56,7 @@ class FeedController extends Controller
                         'category' => 'Noticias',
                         'pubDate' => $publishedAt,
                         'timestamp' => $publishedAt->getTimestamp(),
-                        'imageUrl' => $news->social_image_url ?: $news->image_url,
+                        'imageUrl' => $this->absoluteImageUrl($news->social_image_url ?: $news->image_url),
                     ]);
                 });
         }
@@ -68,10 +68,10 @@ class FeedController extends Controller
                 ->limit(self::MAX_ITEMS)
                 ->get()
                 ->each(function (Page $page) use ($items): void {
-                    $title = (string) ($page->getTranslation('title', 'es') ?: $page->slug);
-                    $description = trim((string) ($page->getTranslation('excerpt', 'es') ?: ''));
+                    $title = $this->cleanXmlText((string) ($page->getTranslation('title', 'es') ?: $page->slug));
+                    $description = $this->cleanXmlText((string) ($page->getTranslation('excerpt', 'es') ?: ''));
                     if ($description === '') {
-                        $description = Str::limit(trim(strip_tags($page->rendered_content)), 320);
+                        $description = Str::limit($this->cleanXmlText(strip_tags($page->rendered_content)), 320);
                     }
 
                     $publishedAt = $page->published_at ?? $page->created_at ?? now();
@@ -83,7 +83,7 @@ class FeedController extends Controller
                         'category' => $page->content_group?->label() ?? 'Archivo Documental',
                         'pubDate' => $publishedAt,
                         'timestamp' => $publishedAt->getTimestamp(),
-                        'imageUrl' => $page->social_image_url ?: $page->image_url,
+                        'imageUrl' => $this->absoluteImageUrl($page->social_image_url ?: $page->image_url),
                     ]);
                 });
         }
@@ -99,10 +99,10 @@ class FeedController extends Controller
                     $proverbUrl = route('proverbs.index').'#refran-'.$proverb->id;
 
                     $items->push([
-                        'title' => '«'.$proverb->text.'»',
+                        'title' => '«'.$this->cleanXmlText($proverb->text).'»',
                         'link' => $proverbUrl,
                         'guid' => $proverbUrl,
-                        'description' => trim((string) ($proverb->meaning ?: 'Refrán popular del archivo oral de Chipiona.')),
+                        'description' => $this->cleanXmlText((string) ($proverb->meaning ?: 'Refrán popular del archivo oral de Chipiona.')),
                         'category' => 'Refranero Popular',
                         'pubDate' => $publishedAt,
                         'timestamp' => $publishedAt->getTimestamp(),
@@ -119,8 +119,8 @@ class FeedController extends Controller
         /** @var Carbon $lastBuildDate */
         $lastBuildDate = $sortedItems->first()['pubDate'] ?? now();
 
-        $siteTitle = (string) setting('site_title', config('app.name'));
-        $siteDescription = (string) setting('site_description', 'Portal documental, histórico, natural y cultural sobre Chipiona (Cádiz).');
+        $siteTitle = $this->cleanXmlText((string) setting('site_title', config('app.name')));
+        $siteDescription = $this->cleanXmlText((string) setting('site_description', 'Portal documental, histórico, natural y cultural sobre Chipiona (Cádiz).'));
         $selfUrl = $type === 'all'
             ? route('feed.index')
             : route('feed.index', ['type' => $type]);
@@ -138,5 +138,34 @@ class FeedController extends Controller
             'Content-Type' => 'application/rss+xml; charset=UTF-8',
             'Cache-Control' => 'public, max-age=900',
         ]);
+    }
+
+    /**
+     * Decodifica entidades HTML y elimina caracteres de control prohibidos por XML 1.0.
+     */
+    private function cleanXmlText(string $value): string
+    {
+        $decoded = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $withoutControls = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $decoded);
+        $normalized = preg_replace('/\s+/u', ' ', trim((string) ($withoutControls ?? $decoded)));
+
+        return is_string($normalized) ? $normalized : trim($decoded);
+    }
+
+    /**
+     * Garantiza que `<enclosure url="...">` contenga siempre una URL HTTP/HTTPS absoluta válida.
+     */
+    private function absoluteImageUrl(?string $url): ?string
+    {
+        if (! is_string($url) || trim($url) === '') {
+            return null;
+        }
+
+        $trimmed = trim($url);
+        if (str_starts_with($trimmed, 'https://') || str_starts_with($trimmed, 'http://')) {
+            return $trimmed;
+        }
+
+        return url($trimmed);
     }
 }

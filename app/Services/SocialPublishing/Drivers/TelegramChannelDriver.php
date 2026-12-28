@@ -8,6 +8,7 @@ use App\Contracts\SocialChannelDriver;
 use App\Enums\SocialChannel;
 use App\Services\SocialPublishing\SocialMessage;
 use App\Services\SocialPublishing\SocialPublishResult;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -25,6 +26,8 @@ class TelegramChannelDriver implements SocialChannelDriver
     private const MAX_PHOTO_CAPTION = 1024;
 
     private const MAX_TEXT_LENGTH = 4096;
+
+    private const MAX_PHOTO_DIMENSION = 1600;
 
     public function channel(): SocialChannel
     {
@@ -59,6 +62,7 @@ class TelegramChannelDriver implements SocialChannelDriver
 
         try {
             $jpegBytes = $this->resolvePhotoAsJpegBytes($message);
+            $usedMethod = 'sendMessage';
 
             if ($jpegBytes !== null) {
                 $caption = $this->formatHtml($message, self::MAX_PHOTO_CAPTION);
@@ -70,20 +74,19 @@ class TelegramChannelDriver implements SocialChannelDriver
                         'parse_mode' => 'HTML',
                         'reply_markup' => $replyMarkup,
                     ]);
-            } else {
-                $text = $this->formatHtml($message, self::MAX_TEXT_LENGTH);
-                $response = Http::timeout(15)
-                    ->post("https://api.telegram.org/bot{$token}/sendMessage", [
-                        'chat_id' => $chatId,
-                        'text' => $text,
-                        'parse_mode' => 'HTML',
-                        'reply_markup' => $replyMarkup,
-                        'link_preview_options' => [
-                            'is_disabled' => false,
-                            'url' => $message->url,
-                            'prefer_large_media' => true,
-                        ],
+                $usedMethod = 'sendPhoto';
+
+                // Si Telegram rechaza la foto con HTTP 400 (ej. proporción o tamaño), degradar con gracia a sendMessage
+                if ($response->status() === 400) {
+                    Log::warning('Telegram rechazó sendPhoto (HTTP 400); intentando respaldo con sendMessage.', [
+                        'url' => $message->url,
+                        'description' => (string) ($response->json('description') ?? ''),
                     ]);
+                    $response = $this->sendTextMessage($token, $chatId, $message, $replyMarkup);
+                    $usedMethod = 'sendMessage_fallback';
+                }
+            } else {
+                $response = $this->sendTextMessage($token, $chatId, $message, $replyMarkup);
             }
 
             if (! $response->successful()) {
@@ -108,7 +111,7 @@ class TelegramChannelDriver implements SocialChannelDriver
             return SocialPublishResult::ok(
                 externalId: $messageId,
                 externalUrl: $externalUrl,
-                meta: ['method' => $jpegBytes !== null ? 'sendPhoto' : 'sendMessage']
+                meta: ['method' => $usedMethod]
             );
         } catch (Throwable $e) {
             Log::warning('Error al publicar contenido en Telegram', [
@@ -168,9 +171,9 @@ class TelegramChannelDriver implements SocialChannelDriver
 
         $output = $assemble($summary);
 
-        if (mb_strlen($output) > $maxLength && $summary !== null) {
+        if ($this->telegramLength($output) > $maxLength && $summary !== null) {
             $withoutSummary = $assemble(null);
-            $available = $maxLength - mb_strlen($withoutSummary) - 6;
+            $available = $maxLength - $this->telegramLength($withoutSummary) - 8;
 
             if ($available > 30) {
                 $output = $assemble(Str::limit($summary, $available));
@@ -179,12 +182,45 @@ class TelegramChannelDriver implements SocialChannelDriver
             }
         }
 
-        if (mb_strlen($output) > $maxLength) {
-            $compact = $badge."\n\n".'<b>'.$this->escapeHtml(Str::limit($message->title, max(40, $maxLength - mb_strlen($badge) - 20))).'</b>';
-            $output = mb_substr($compact, 0, $maxLength);
+        // Nunca aplicar mb_substr sobre HTML ya envuelto (podría romper </b> o entidades &amp;).
+        // Si aún supera el límite, acortamos exclusivamente el texto plano del titular antes de escapar.
+        if ($this->telegramLength($output) > $maxLength) {
+            $badgePlainLen = $this->telegramLength($badge) + 4;
+            $titleBudget = max(20, $maxLength - $badgePlainLen - 4);
+            $safeTitle = Str::limit($message->title, $titleBudget);
+            $output = $badge."\n\n".'<b>'.$this->escapeHtml($safeTitle).'</b>';
         }
 
         return $output;
+    }
+
+    /**
+     * Envía el mensaje en modo texto con vista previa enriquecida (`sendMessage`).
+     */
+    private function sendTextMessage(string $token, string $chatId, SocialMessage $message, string|false $replyMarkup): Response
+    {
+        return Http::timeout(15)
+            ->post("https://api.telegram.org/bot{$token}/sendMessage", [
+                'chat_id' => $chatId,
+                'text' => $this->formatHtml($message, self::MAX_TEXT_LENGTH),
+                'parse_mode' => 'HTML',
+                'reply_markup' => $replyMarkup,
+                'link_preview_options' => [
+                    'is_disabled' => false,
+                    'url' => $message->url,
+                    'prefer_large_media' => true,
+                ],
+            ]);
+    }
+
+    /**
+     * Calcula la longitud real en unidades UTF-16 del texto sin etiquetas HTML (criterio oficial de Telegram).
+     */
+    private function telegramLength(string $html): int
+    {
+        $plain = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        return intdiv(strlen(mb_convert_encoding($plain, 'UTF-16LE', 'UTF-8')), 2);
     }
 
     /**
@@ -243,23 +279,25 @@ class TelegramChannelDriver implements SocialChannelDriver
     }
 
     /**
-     * Transcodifica en memoria un archivo WebP a bytes JPEG usando GD o Imagick.
+     * Transcodifica en memoria un archivo WebP a bytes JPEG (redimensionado a máx. 1600px)
+     * usando GD o Imagick para cumplir holgadamente los límites de `sendPhoto`.
      */
     private function transcodeWebpToJpegInMemory(string $absolutePath): ?string
     {
         if (function_exists('imagecreatefromwebp') && function_exists('imagejpeg')) {
             $source = @imagecreatefromwebp($absolutePath);
             if ($source !== false) {
-                $width = imagesx($source);
-                $height = imagesy($source);
-                $canvas = imagecreatetruecolor($width, $height);
+                $srcWidth = imagesx($source);
+                $srcHeight = imagesy($source);
+                [$dstWidth, $dstHeight] = $this->fitDimensions($srcWidth, $srcHeight, self::MAX_PHOTO_DIMENSION);
+                $canvas = imagecreatetruecolor($dstWidth, $dstHeight);
 
                 if ($canvas !== false) {
                     $white = imagecolorallocate($canvas, 255, 255, 255);
                     if ($white !== false) {
-                        imagefilledrectangle($canvas, 0, 0, $width, $height, $white);
+                        imagefilledrectangle($canvas, 0, 0, $dstWidth, $dstHeight, $white);
                     }
-                    imagecopy($canvas, $source, 0, 0, 0, 0, $width, $height);
+                    imagecopyresampled($canvas, $source, 0, 0, 0, 0, $dstWidth, $dstHeight, $srcWidth, $srcHeight);
 
                     ob_start();
                     $ok = imagejpeg($canvas, null, 88);
@@ -280,6 +318,12 @@ class TelegramChannelDriver implements SocialChannelDriver
         if (class_exists(\Imagick::class)) {
             try {
                 $imagick = new \Imagick($absolutePath);
+                $srcWidth = $imagick->getImageWidth();
+                $srcHeight = $imagick->getImageHeight();
+                [$dstWidth, $dstHeight] = $this->fitDimensions($srcWidth, $srcHeight, self::MAX_PHOTO_DIMENSION);
+                if ($dstWidth !== $srcWidth || $dstHeight !== $srcHeight) {
+                    $imagick->thumbnailImage($dstWidth, $dstHeight, true);
+                }
                 $imagick->setImageBackgroundColor('white');
                 $imagick = $imagick->mergeImageLayers(\Imagick::LAYERMETHOD_FLATTEN);
                 $imagick->setImageFormat('jpeg');
@@ -295,6 +339,24 @@ class TelegramChannelDriver implements SocialChannelDriver
         }
 
         return null;
+    }
+
+    /**
+     * Calcula dimensiones proporcionales dentro del máximo permitido sin ampliar imágenes pequeñas.
+     *
+     * @return array{0: int, 1: int}
+     */
+    private function fitDimensions(int $width, int $height, int $maxSide): array
+    {
+        if ($width <= 0 || $height <= 0 || ($width <= $maxSide && $height <= $maxSide)) {
+            return [max(1, $width), max(1, $height)];
+        }
+
+        if ($width >= $height) {
+            return [$maxSide, max(1, (int) round(($height / $width) * $maxSide))];
+        }
+
+        return [max(1, (int) round(($width / $height) * $maxSide)), $maxSide];
     }
 
     /**

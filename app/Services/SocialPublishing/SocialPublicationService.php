@@ -20,6 +20,9 @@ use Illuminate\Support\Str;
  */
 class SocialPublicationService
 {
+    /** @var int Minutos tras los cuales una fila bloqueada en `processing` (crash/timeout) se recupera automáticamente */
+    private const STALE_PROCESSING_MINUTES = 10;
+
     public function __construct(
         private readonly SocialPublisherRegistry $registry,
     ) {}
@@ -113,6 +116,13 @@ class SocialPublicationService
         ?Carbon $scheduledFor = null,
         bool $requeueIfSent = false,
     ): SocialPublication {
+        // Si el administrador encola manualmente un contenido con auto_share=false,
+        // activamos auto_share de forma silenciosa para que el motor de despacho no lo omita.
+        if (array_key_exists('auto_share', $model->getAttributes()) && ! (bool) $model->getAttribute('auto_share')) {
+            $model->setAttribute('auto_share', true);
+            $model->saveQuietly();
+        }
+
         $targetDate = $scheduledFor ?? ($model->socialScheduledFor()?->isFuture() ? $model->socialScheduledFor() : now());
         $payload = $model->toSocialMessage()->toArray();
 
@@ -186,6 +196,10 @@ class SocialPublicationService
         $intervalMinutes = $this->registry->intervalMinutes();
         $maxAttempts = $this->registry->maxAttempts();
 
+        if (! $dryRun) {
+            $this->recoverStaleProcessing($maxAttempts);
+        }
+
         foreach ($channels as $channel) {
             if (! $force && ! $this->registry->isChannelEnabled($channel)) {
                 continue;
@@ -210,14 +224,41 @@ class SocialPublicationService
             $dispatchedInChannel = false;
             while (! $dispatchedInChannel) {
                 $publication = $dryRun
-                    ? $this->peekNextDue($channel, $maxAttempts, $intervalMinutes)
-                    : $this->claimNextDue($channel, $maxAttempts, $intervalMinutes);
+                    ? $this->peekNextDue($channel, $maxAttempts, $intervalMinutes, $force)
+                    : $this->claimNextDue($channel, $maxAttempts, $intervalMinutes, $force);
 
                 if ($publication === null) {
                     break;
                 }
 
                 $publishable = $publication->publishable;
+
+                if (
+                    $publishable instanceof SocialPublishable
+                    && ! $publishable->isPublishedNow()
+                    && $publishable->isEligibleForSocialEnqueue()
+                    && $publishable->socialScheduledFor()?->isFuture()
+                ) {
+                    // Contenido programado a futuro: reajustamos scheduled_for y devolvemos a pending sin omitirlo
+                    if (! $dryRun) {
+                        $publication->update([
+                            'status' => SocialPublicationStatus::Pending,
+                            'scheduled_for' => $publishable->socialScheduledFor(),
+                        ]);
+                    }
+                    $summary['deferred']++;
+                    $summary['items'][] = [
+                        'id' => $publication->id,
+                        'channel' => $channel->value,
+                        'result' => 'rescheduled',
+                    ];
+
+                    if ($dryRun) {
+                        break;
+                    }
+
+                    continue;
+                }
 
                 if (
                     ! $publishable instanceof SocialPublishable
@@ -289,6 +330,7 @@ class SocialPublicationService
 
     /**
      * Envía inmediatamente una publicación concreta desde el panel Filament (acción manual).
+     * Reclama la fila atómicamente para impedir envíos duplicados ante doble clic o solapamiento con cron.
      */
     public function dispatchSingleNow(SocialPublication $publication): SocialPublishResult
     {
@@ -297,14 +339,64 @@ class SocialPublicationService
             return SocialPublishResult::fail('El canal '.$publication->channel->value.' no está configurado.');
         }
 
+        $publication->loadMissing('publishable');
         $publishable = $publication->publishable;
         if (! $publishable instanceof SocialPublishable || ! $publishable->isPublishedNow()) {
             return SocialPublishResult::fail('El contenido asociado no está publicado y vigente en este momento.');
         }
 
-        $publication->update(['status' => SocialPublicationStatus::Processing]);
+        $claimed = SocialPublication::query()
+            ->where('id', $publication->id)
+            ->whereIn('status', [
+                SocialPublicationStatus::Pending->value,
+                SocialPublicationStatus::Failed->value,
+                SocialPublicationStatus::Skipped->value,
+            ])
+            ->update([
+                'status' => SocialPublicationStatus::Processing->value,
+                'updated_at' => now(),
+            ]);
+
+        if ($claimed === 0) {
+            return SocialPublishResult::fail('Esta publicación ya está enviándose o ya fue confirmada anteriormente.');
+        }
+
+        $publication->refresh();
+        $publication->loadMissing('publishable');
 
         return $this->deliver($publication, $publishable->toSocialMessage(), $driver);
+    }
+
+    /**
+     * Recupera publicaciones atascadas en estado `processing` tras un crash o timeout del proceso PHP.
+     */
+    public function recoverStaleProcessing(?int $maxAttempts = null): int
+    {
+        $limit = $maxAttempts ?? $this->registry->maxAttempts();
+        $staleCutoff = now()->subMinutes(self::STALE_PROCESSING_MINUTES);
+
+        $staleRows = SocialPublication::query()
+            ->where('status', SocialPublicationStatus::Processing->value)
+            ->where('updated_at', '<=', $staleCutoff)
+            ->get();
+
+        $recovered = 0;
+        foreach ($staleRows as $row) {
+            $nextAttempts = $row->attempts + 1;
+            $nextStatus = $nextAttempts >= $limit
+                ? SocialPublicationStatus::Failed
+                : SocialPublicationStatus::Pending;
+
+            $row->update([
+                'status' => $nextStatus,
+                'attempts' => $nextAttempts,
+                'last_attempt_at' => now(),
+                'last_error' => 'Envío interrumpido inesperadamente (recuperado desde estado processing).',
+            ]);
+            $recovered++;
+        }
+
+        return $recovered;
     }
 
     /**
@@ -329,9 +421,9 @@ class SocialPublicationService
     /**
      * Consulta la siguiente publicación elegible sin modificar su estado (modo `--dry-run`).
      */
-    private function peekNextDue(SocialChannel $channel, int $maxAttempts, int $intervalMinutes): ?SocialPublication
+    private function peekNextDue(SocialChannel $channel, int $maxAttempts, int $intervalMinutes, bool $force = false): ?SocialPublication
     {
-        return $this->eligibleQueueQuery($channel, $maxAttempts, $intervalMinutes)
+        return $this->eligibleQueueQuery($channel, $maxAttempts, $intervalMinutes, $force)
             ->with('publishable')
             ->first();
     }
@@ -339,10 +431,10 @@ class SocialPublicationService
     /**
      * Reclama atómicamente la siguiente publicación elegible pasándola a `processing`.
      */
-    private function claimNextDue(SocialChannel $channel, int $maxAttempts, int $intervalMinutes): ?SocialPublication
+    private function claimNextDue(SocialChannel $channel, int $maxAttempts, int $intervalMinutes, bool $force = false): ?SocialPublication
     {
-        return DB::transaction(function () use ($channel, $maxAttempts, $intervalMinutes): ?SocialPublication {
-            $query = $this->eligibleQueueQuery($channel, $maxAttempts, $intervalMinutes);
+        return DB::transaction(function () use ($channel, $maxAttempts, $intervalMinutes, $force): ?SocialPublication {
+            $query = $this->eligibleQueueQuery($channel, $maxAttempts, $intervalMinutes, $force);
 
             if (DB::connection()->getDriverName() === 'pgsql') {
                 $query->lock('for update skip locked');
@@ -379,30 +471,33 @@ class SocialPublicationService
      *
      * @return Builder<SocialPublication>
      */
-    private function eligibleQueueQuery(SocialChannel $channel, int $maxAttempts, int $intervalMinutes)
+    private function eligibleQueueQuery(SocialChannel $channel, int $maxAttempts, int $intervalMinutes, bool $force = false)
     {
         $retryCutoff = now()->subMinutes(max(5, $intervalMinutes));
 
         return SocialPublication::query()
             ->where('channel', $channel->value)
-            ->where(function ($q) use ($maxAttempts, $retryCutoff): void {
+            ->where(function ($q) use ($maxAttempts, $retryCutoff, $force): void {
                 $q->where(function ($pending): void {
                     $pending->where('status', SocialPublicationStatus::Pending->value)
                         ->where(function ($due): void {
                             $due->whereNull('scheduled_for')
                                 ->orWhere('scheduled_for', '<=', now());
                         });
-                })->orWhere(function ($failed) use ($maxAttempts, $retryCutoff): void {
+                })->orWhere(function ($failed) use ($maxAttempts, $retryCutoff, $force): void {
                     $failed->where('status', SocialPublicationStatus::Failed->value)
                         ->where('attempts', '<', $maxAttempts)
                         ->where(function ($due): void {
                             $due->whereNull('scheduled_for')
                                 ->orWhere('scheduled_for', '<=', now());
-                        })
-                        ->where(function ($retry) use ($retryCutoff): void {
+                        });
+
+                    if (! $force) {
+                        $failed->where(function ($retry) use ($retryCutoff): void {
                             $retry->whereNull('last_attempt_at')
                                 ->orWhere('last_attempt_at', '<=', $retryCutoff);
                         });
+                    }
                 });
             })
             ->orderByRaw('COALESCE(scheduled_for, created_at) ASC')

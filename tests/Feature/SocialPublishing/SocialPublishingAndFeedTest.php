@@ -440,4 +440,209 @@ class SocialPublishingAndFeedTest extends TestCase
             ->get('/admin/social-publications')
             ->assertForbidden();
     }
+
+    public function test_stale_processing_row_recovers_and_dispatch_single_now_prevents_double_send(): void
+    {
+        $this->enableTelegramSocialPublishing();
+        Carbon::setTestNow(Carbon::parse('2026-12-28 14:00:00', 'Europe/Madrid'));
+
+        $news = News::factory()->published()->create([
+            'slug' => 'noticia-recuperable',
+            'image' => null,
+            'published_at' => now()->subHour(),
+        ]);
+
+        $pub = SocialPublication::where('publishable_type', News::class)
+            ->where('publishable_id', $news->id)
+            ->firstOrFail();
+
+        // Simulamos un crash que dejó la fila atascada en `processing` hace 15 minutos
+        $pub->forceFill([
+            'status' => SocialPublicationStatus::Processing,
+            'updated_at' => now()->subMinutes(15),
+        ])->saveQuietly();
+
+        Http::fake([
+            'https://api.telegram.org/bot123456789:TEST_SECRET_TOKEN/sendMessage' => Http::response([
+                'ok' => true,
+                'result' => ['message_id' => 901],
+            ], 200),
+        ]);
+
+        $service = app(SocialPublicationService::class);
+        $summary = $service->dispatchPending();
+
+        $this->assertSame(1, $summary['sent']);
+        $this->assertSame(SocialPublicationStatus::Sent, $pub->fresh()->status);
+
+        // Un segundo intento manual sobre la misma fila ya enviada se rechaza atómicamente sin disparar HTTP
+        $second = $service->dispatchSingleNow($pub->fresh());
+        $this->assertFalse($second->success);
+        Http::assertSentCount(1);
+    }
+
+    public function test_manual_enqueue_overrides_auto_share_false_and_future_publish_reschedules_instead_of_skipping(): void
+    {
+        $this->enableTelegramSocialPublishing();
+        Carbon::setTestNow(Carbon::parse('2026-12-28 15:00:00', 'Europe/Madrid'));
+
+        $news = News::factory()->published()->create([
+            'slug' => 'noticia-historica-manual',
+            'image' => null,
+            'auto_share' => false,
+            'published_at' => now()->subDays(5),
+        ]);
+
+        $service = app(SocialPublicationService::class);
+        $pub = $service->enqueueManual($news, SocialChannel::Telegram);
+
+        $this->assertTrue((bool) $news->fresh()->auto_share);
+        $this->assertSame(SocialPublicationStatus::Pending, $pub->status);
+
+        Http::fake([
+            'https://api.telegram.org/bot123456789:TEST_SECRET_TOKEN/sendMessage' => Http::response([
+                'ok' => true,
+                'result' => ['message_id' => 902],
+            ], 200),
+        ]);
+
+        $result = $service->dispatchPending();
+        $this->assertSame(1, $result['sent']);
+        $this->assertSame(SocialPublicationStatus::Sent, $pub->fresh()->status);
+
+        // Contenido programado a futuro con scheduled_for adelantado -> se reprograma a pending, no se omite
+        $futureDate = Carbon::parse('2026-12-29 11:00:00', 'Europe/Madrid');
+        $futureNews = News::factory()->published()->create([
+            'slug' => 'noticia-futura-reajustable',
+            'image' => null,
+            'published_at' => $futureDate,
+            'auto_share' => true,
+        ]);
+        $futurePub = SocialPublication::where('publishable_id', $futureNews->id)->firstOrFail();
+        $futurePub->update(['scheduled_for' => now()->subMinute()]);
+
+        $rescheduleResult = $service->dispatchPending(force: true);
+        $this->assertSame(0, $rescheduleResult['sent']);
+        $this->assertSame(0, $rescheduleResult['skipped']);
+        $this->assertSame(SocialPublicationStatus::Pending, $futurePub->fresh()->status);
+        $this->assertTrue($futurePub->fresh()->scheduled_for->equalTo($futureDate));
+    }
+
+    public function test_telegram_driver_keeps_valid_html_for_long_titles_and_falls_back_on_send_photo_400(): void
+    {
+        $webpBytes = null;
+        if (function_exists('imagewebp') && function_exists('imagecreatefromwebp')) {
+            $img = imagecreatetruecolor(32, 32);
+            ob_start();
+            imagewebp($img, null, 80);
+            $webpBytes = (string) ob_get_clean();
+            imagedestroy($img);
+        } elseif (class_exists(\Imagick::class)) {
+            $imagick = new \Imagick;
+            $imagick->newImage(32, 32, new \ImagickPixel('#1e3a8a'));
+            $imagick->setImageFormat('webp');
+            $webpBytes = $imagick->getImageBlob();
+            $imagick->clear();
+            $imagick->destroy();
+        }
+
+        Storage::fake('public');
+        $this->enableTelegramSocialPublishing();
+        Carbon::setTestNow(Carbon::parse('2026-12-28 16:00:00', 'Europe/Madrid'));
+
+        if (is_string($webpBytes) && $webpBytes !== '') {
+            Storage::disk('public')->put('news/foto-rechazada.webp', $webpBytes);
+        }
+
+        $longTitle = str_repeat('Historia & <Archivo> de Chipiona ', 45);
+        $news = News::factory()->published()->create([
+            'slug' => 'noticia-titulo-largo-y-fallback',
+            'title' => ['es' => $longTitle, 'en' => 'Long title'],
+            'image' => is_string($webpBytes) ? 'news/foto-rechazada.webp' : null,
+            'published_at' => now()->subMinutes(5),
+        ]);
+
+        Http::fake([
+            'https://api.telegram.org/bot123456789:TEST_SECRET_TOKEN/sendPhoto' => Http::response([
+                'ok' => false,
+                'description' => 'Bad Request: PHOTO_INVALID_DIMENSIONS',
+            ], 400),
+            'https://api.telegram.org/bot123456789:TEST_SECRET_TOKEN/sendMessage' => Http::response([
+                'ok' => true,
+                'result' => ['message_id' => 903],
+            ], 200),
+        ]);
+
+        $this->artisan('social:dispatch')->assertExitCode(0);
+
+        $pub = SocialPublication::where('publishable_id', $news->id)->firstOrFail();
+        $this->assertSame(SocialPublicationStatus::Sent, $pub->status);
+        $this->assertSame('903', $pub->external_id);
+
+        // Verificar que las etiquetas <b> están perfectamente balanceadas
+        $preview = (string) ($pub->payload['preview'] ?? '');
+        $this->assertSame(substr_count($preview, '<b>'), substr_count($preview, '</b>'));
+    }
+
+    public function test_view_social_publication_proverb_future_page_link_and_rss_xml_sanitization(): void
+    {
+        $this->enableTelegramSocialPublishing();
+        Carbon::setTestNow(Carbon::parse('2026-12-28 17:00:00', 'Europe/Madrid'));
+
+        $futurePage = Page::factory()->published()->create([
+            'slug' => 'ficha-futura-oculta',
+            'title' => ['es' => 'Ficha futura oculta', 'en' => 'Future page'],
+            'published_at' => now()->addDays(2),
+        ]);
+        $proverb = Proverb::factory()->approved()->create([
+            'text' => 'Refrán con página futura enlazada.',
+            'related_page_id' => $futurePage->id,
+            'published_at' => now()->subHour(),
+        ]);
+
+        // ProverbController NO debe renderizar un enlace 404 a la página futura
+        $this->get(route('proverbs.index'))
+            ->assertOk()
+            ->assertSee($proverb->text)
+            ->assertDontSee(route('pages.show', $futurePage->slug), false);
+
+        // RSS decodifica &nbsp; y limpia caracteres de control XML sin doble escape
+        News::factory()->published()->create([
+            'slug' => 'noticia-entidades-rss',
+            'title' => ['es' => "Noticia\x07 con &nbsp; entidades", 'en' => 'Entities'],
+            'excerpt' => ['es' => 'Texto&nbsp;limpio &ldquo;Chipiona&rdquo;', 'en' => 'Clean'],
+            'published_at' => now()->subMinutes(10),
+        ]);
+
+        $feed = $this->get(route('feed.index'))->assertOk();
+        $this->assertNotFalse(simplexml_load_string((string) $feed->getContent()));
+        $feed->assertDontSee('&amp;nbsp;', false);
+
+        // Vista detalle /admin/social-publications/{id} funciona sin LazyLoadingViolationException
+        $admin = User::factory()->create(['role' => Role::Admin, 'is_active' => true]);
+        $pub = SocialPublication::where('publishable_type', Proverb::class)
+            ->where('publishable_id', $proverb->id)
+            ->firstOrFail();
+        $pub->update(['payload' => null]);
+
+        $this->actingAs($admin)
+            ->get('/admin/social-publications/'.$pub->id)
+            ->assertOk();
+
+        // --force reintenta inmediatamente un envío fallido sin esperar cooldown
+        $pub->update([
+            'status' => SocialPublicationStatus::Failed,
+            'attempts' => 1,
+            'last_attempt_at' => now(),
+        ]);
+        Http::fake([
+            'https://api.telegram.org/bot123456789:TEST_SECRET_TOKEN/sendMessage' => Http::response([
+                'ok' => true,
+                'result' => ['message_id' => 904],
+            ], 200),
+        ]);
+
+        $this->artisan('social:dispatch', ['--force' => true])->assertExitCode(0);
+        $this->assertSame(SocialPublicationStatus::Sent, $pub->fresh()->status);
+    }
 }

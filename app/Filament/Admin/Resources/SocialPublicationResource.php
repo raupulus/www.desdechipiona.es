@@ -20,6 +20,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Recurso Filament para supervisar la cola y el historial de difusión automática en redes sociales.
@@ -68,6 +69,17 @@ class SocialPublicationResource extends Resource
     public static function canCreate(): bool
     {
         return false;
+    }
+
+    /**
+     * Precarga siempre la relación polimórfica `publishable` para tabla, detalle y acciones
+     * evitando `LazyLoadingViolationException` en desarrollo y tests.
+     *
+     * @return Builder<SocialPublication>
+     */
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->with('publishable');
     }
 
     public static function infolist(Schema $schema): Schema
@@ -120,7 +132,6 @@ class SocialPublicationResource extends Resource
     {
         return $table
             ->defaultSort('created_at', 'desc')
-            ->modifyQueryUsing(fn ($query) => $query->with('publishable'))
             ->columns([
                 Tables\Columns\TextColumn::make('channel')
                     ->label(__('filament.social_channel'))
@@ -201,6 +212,7 @@ class SocialPublicationResource extends Resource
                         ->visible(fn (SocialPublication $record): bool => in_array($record->status, [
                             SocialPublicationStatus::Failed,
                             SocialPublicationStatus::Skipped,
+                            SocialPublicationStatus::Processing,
                         ], true))
                         ->action(function (SocialPublication $record): void {
                             $record->update([

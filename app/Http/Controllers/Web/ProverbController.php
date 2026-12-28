@@ -27,9 +27,10 @@ class ProverbController extends Controller
         $search = mb_substr(trim((string) $request->query('q', '')), 0, 120);
 
         $query = Proverb::approved()
-            ->with('relatedPage:id,slug,title')
+            ->with(['relatedPage' => fn ($q) => $q->publishedAndActive()->select('id', 'slug', 'title')])
             ->orderByDesc('featured')
-            ->latest();
+            ->orderByRaw('COALESCE(published_at, created_at) DESC')
+            ->orderByDesc('id');
 
         if ($category !== '' && $category !== 'all') {
             $query->where('category', $category);
