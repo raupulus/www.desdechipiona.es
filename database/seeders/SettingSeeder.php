@@ -35,7 +35,7 @@ class SettingSeeder extends Seeder
             ['key' => 'social_max_attempts', 'display_name' => 'Máximo de reintentos automáticos por envío', 'value' => '3', 'type' => 'number', 'group' => 'social_publishing', 'order' => 7],
         ];
         foreach ($s as $setting) {
-            Setting::updateOrCreate(['key' => $setting['key']], $setting);
+            Setting::firstOrCreate(['key' => $setting['key']], $setting);
         }
     }
 }
