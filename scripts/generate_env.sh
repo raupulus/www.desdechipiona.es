@@ -97,9 +97,18 @@ replace_or_add_var_in_file "${WORKSCRIPT}/.env" "FACEBOOK_CLIENT_ID" "${FACEBOOK
 replace_or_add_var_in_file "${WORKSCRIPT}/.env" "FACEBOOK_CLIENT_SECRET" "${FACEBOOK_CLIENT_SECRET:-}"
 replace_or_add_var_in_file "${WORKSCRIPT}/.env" "FACEBOOK_REDIRECT_URI" "${FACEBOOK_REDIRECT_URI:-https://desdechipiona.es/auth/social/facebook/callback}"
 
-## Telegram Login Widget
+## Telegram (Login Widget y Difusión en Canal)
 replace_or_add_var_in_file "${WORKSCRIPT}/.env" "TELEGRAM_BOT_USERNAME" "${TELEGRAM_BOT_USERNAME:-}"
 replace_or_add_var_in_file "${WORKSCRIPT}/.env" "TELEGRAM_BOT_TOKEN" "${TELEGRAM_BOT_TOKEN:-}"
+replace_or_add_var_in_file "${WORKSCRIPT}/.env" "TELEGRAM_CHANNEL_ID" "${TELEGRAM_CHANNEL_ID:-}"
+
+## Difusión automática programada en redes sociales
+replace_or_add_var_in_file "${WORKSCRIPT}/.env" "SOCIAL_AUTO_PUBLISH_ENABLED" "${SOCIAL_AUTO_PUBLISH_ENABLED:-false}"
+replace_or_add_var_in_file "${WORKSCRIPT}/.env" "SOCIAL_TELEGRAM_ENABLED" "${SOCIAL_TELEGRAM_ENABLED:-true}"
+replace_or_add_var_in_file "${WORKSCRIPT}/.env" "SOCIAL_PUBLISH_INTERVAL_MINUTES" "${SOCIAL_PUBLISH_INTERVAL_MINUTES:-10}"
+replace_or_add_var_in_file "${WORKSCRIPT}/.env" "SOCIAL_PUBLISH_WINDOW_START" "${SOCIAL_PUBLISH_WINDOW_START:-08:00}"
+replace_or_add_var_in_file "${WORKSCRIPT}/.env" "SOCIAL_PUBLISH_WINDOW_END" "${SOCIAL_PUBLISH_WINDOW_END:-22:00}"
+replace_or_add_var_in_file "${WORKSCRIPT}/.env" "SOCIAL_PUBLISH_MAX_ATTEMPTS" "${SOCIAL_PUBLISH_MAX_ATTEMPTS:-3}"
 
 ## API Meteorológica Oficial y Mareas de Chipiona (API V2)
 replace_or_add_var_in_file "${WORKSCRIPT}/.env" "RAUPULUS_WEATHER_API_URL" "${RAUPULUS_WEATHER_API_URL:-https://api.raupulus.dev/api/v2/weather-station-official/cities/chipiona}"
