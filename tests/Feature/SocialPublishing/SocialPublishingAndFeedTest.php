@@ -123,10 +123,14 @@ class SocialPublishingAndFeedTest extends TestCase
             ->assertSee('application/rss+xml', false)
             ->assertSee(route('feed.index'), false);
 
-        // XML RSS 2.0 válido y completo
+        // XML RSS 2.0 válido y servible inline en navegador (sin forzar descarga) con hoja XSL
         $response = $this->get(route('feed.index'));
         $response->assertOk();
-        $this->assertStringContainsString('application/rss+xml', (string) $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('application/xml', (string) $response->headers->get('Content-Type'));
+        $this->assertStringStartsWith('inline', (string) $response->headers->get('Content-Disposition'));
+        $response->assertSee('<?xml-stylesheet type="text/xsl"', false);
+        $this->assertFileExists(public_path('feed.xsl'));
+        $this->assertNotFalse(simplexml_load_file(public_path('feed.xsl')));
 
         $xml = simplexml_load_string((string) $response->getContent());
         $this->assertNotFalse($xml);

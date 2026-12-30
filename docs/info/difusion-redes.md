@@ -1,6 +1,6 @@
 # Módulo de Difusión Automática en Redes Sociales y Feed RSS (`social_publications`, `/feed.xml`)
 
-*Última actualización: 2026-12-28*
+*Última actualización: 2026-12-30*
 
 ## 1. Resumen del Módulo
 Centraliza la **publicación programada real** (`published_at <= now()`), el **feed RSS 2.0 público** (`/feed.xml`) y la **difusión automática por goteo hacia redes sociales** para todos los contenidos editoriales de Desde Chipiona (`News`, `Page`, `Proverb` y `Post`).
@@ -23,7 +23,7 @@ Principios clave:
 | **Servicios y Drivers** | `app/Services/SocialPublishing/` (`SocialMessage`, `SocialPublishResult`, `SocialMessageBuilder`, `SocialPublisherRegistry`, `SocialPublicationService`, `Drivers/TelegramChannelDriver.php`) | Formateo editorial, registro de canales, goteo, ventana horaria y cliente Telegram Bot API |
 | **Observador** | `app/Observers/SocialPublishableObserver.php` | Sincroniza encolado automático, reprogramaciones y omisiones en `News`, `Page`, `Proverb` y `Post` |
 | **Comando Artisan** | `app/Console/Commands/DispatchSocialPublicationsCommand.php` | Comando `social:dispatch {--channel=} {--force} {--dry-run}` ejecutado cada minuto |
-| **Feed RSS 2.0** | `app/Http/Controllers/Web/FeedController.php`, `resources/views/feed/rss.blade.php` | Feed `/feed.xml` (con `?type=news|pages|proverbs`), redirección `/feed` y autodescubrimiento en `<head>` |
+| **Feed RSS 2.0** | `app/Http/Controllers/Web/FeedController.php`, `resources/views/feed/rss.blade.php`, `public/feed.xsl` | Feed `/feed.xml` servido inline (`application/xml`) con hoja visual XSL (`?type=news|pages|proverbs`), redirección `/feed` y autodescubrimiento en `<head>` |
 | **Filament Admin** | `app/Filament/Admin/Resources/SocialPublicationResource.php` | Supervisión de cola, previsualización, envío inmediato, reintento y cancelación |
 
 ## 3. Esquema de Base de Datos
