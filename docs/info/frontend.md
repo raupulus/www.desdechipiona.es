@@ -1,6 +1,6 @@
 # Módulo: Frontend público
 
-*Última actualización: 2026-11-21*
+*Última actualización: 2026-12-31*
 
 > Layout principal, barra de navegación, pie de página, componentes Blade reutilizables y páginas públicas del sitio web con Tailwind CSS y Alpine.js.
 
@@ -42,6 +42,11 @@ El frontend público incluye el layout HTML5 con Tailwind CSS v4, la barra de na
 | `<x-searchable-select />` | `components/searchable-select.blade.php` | Selector desplegable accesible (ARIA APG combobox) con búsqueda en vivo |
 | `<x-content-builder :blocks="$blocks" />` | `components/content-builder.blade.php` | Renderizador público de bloques modulares de contenido |
 | `<x-ad-slot variant="sidebar\|horizontal" />` | `components/ad-slot.blade.php` | Bloque publicitario fijo (`300×250` / `728×90`) exclusivo para vistas interiores con consentimiento RGPD |
+
+### Visor Lightbox de imágenes en cuerpo editorial (`.prose-chipiona`)
+- **Módulo JS:** `resources/js/prose-lightbox.js` (importado desde `resources/js/app.js`) + estilos en `resources/css/app.css`.
+- **Carga perezosa (0 KB iniciales):** usa **PhotoSwipe v5** (`photoswipe`) mediante `import()` dinámico; el chunk JS y su CSS únicamente se descargan cuando el visitante pulsa una imagen dentro de `.prose-chipiona` (excluye portadas, logos, iconos `< 64px` e imágenes envueltas en enlaces externos).
+- **Funciones:** zoom táctil con dos dedos (*pinch-to-zoom*) en móvil, doble toque/rueda del ratón hasta `4x`, galería con flechas si hay varias imágenes, pie de foto accesible (`figcaption` o `alt` escapado vía `textContent`), botón para abrir la imagen original en nueva pestaña, cierre con `Esc` y restauración de foco.
 
 ---
 

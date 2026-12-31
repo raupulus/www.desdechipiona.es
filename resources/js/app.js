@@ -1,8 +1,15 @@
 import './bootstrap';
 import Alpine from 'alpinejs';
+import { initProseLightbox } from './prose-lightbox';
 
 window.Alpine = Alpine;
 Alpine.start();
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initProseLightbox, { once: true });
+} else {
+    initProseLightbox();
+}
 
 // Vue 3: importación dinámica condicional para optimizar el peso del bundle inicial ([PERF-02])
 const vueRoot = document.getElementById('vue-app');

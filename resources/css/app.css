@@ -107,6 +107,120 @@ html[data-font-scale="xlarge"] {
     color: #9a3412;
 }
 
+/* Imágenes e infografías dentro del cuerpo editorial con visor ampliable (PhotoSwipe v5) */
+.prose-chipiona img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: 0.75rem;
+}
+
+.prose-zoom-trigger {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    cursor: zoom-in;
+    border-radius: 0.75rem;
+    overflow: hidden;
+    vertical-align: middle;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.06);
+    transition: box-shadow 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.prose-zoom-trigger:hover {
+    border-color: #c2410c;
+    box-shadow: 0 8px 20px -6px rgb(15 23 42 / 0.22);
+}
+
+.prose-zoom-trigger:focus-visible {
+    outline: 3px solid #ea580c;
+    outline-offset: 3px;
+}
+
+.prose-zoom-trigger > img {
+    border-radius: 0;
+    margin: 0;
+}
+
+.prose-zoom-badge {
+    position: absolute;
+    right: 0.65rem;
+    bottom: 0.65rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 9999px;
+    background-color: rgb(2 6 23 / 0.78);
+    color: #ffffff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0.01em;
+    backdrop-filter: blur(4px);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.28);
+    pointer-events: none;
+    transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.prose-zoom-badge svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex-shrink: 0;
+}
+
+.prose-zoom-trigger:hover .prose-zoom-badge {
+    background-color: #c2410c;
+    transform: scale(1.03);
+}
+
+/* Pie de foto accesible en PhotoSwipe v5 (especificidad superior al CSS lazy de PhotoSwipe) */
+.pswp .pswp__prose-caption {
+    position: absolute;
+    left: 50%;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(92vw, 48rem);
+    max-height: 28vh;
+    overflow-y: auto;
+    padding: 0.55rem 1rem;
+    border-radius: 0.75rem;
+    background-color: rgb(2 6 23 / 0.84);
+    color: #f8fafc;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    text-align: center;
+    backdrop-filter: blur(6px);
+    pointer-events: auto;
+    z-index: 20;
+    transition: opacity 180ms ease;
+}
+
+.pswp .pswp__prose-caption.is-zoomed {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.pswp .pswp__prose-caption[hidden] {
+    display: none;
+}
+
+.pswp .pswp__button--open-original {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+}
+
+.pswp .pswp__open-original-icon {
+    width: 20px;
+    height: 20px;
+    display: block;
+    pointer-events: none;
+}
+
 /* ============================================================
    Tablas de datos y fichas documentales accesibles (.prose-chipiona)
    ============================================================ */
@@ -255,6 +369,9 @@ html[data-font-scale="xlarge"] {
 }
 
 @media print {
+    .prose-zoom-badge {
+        display: none !important;
+    }
     nav,
     footer,
     .no-print {
