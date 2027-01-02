@@ -1,6 +1,6 @@
 # Módulo: Traducciones (i18n)
 
-*Última actualización: 2026-11-06*
+*Última actualización: 2027-01-02*
 
 > Sistema de internacionalización bilingüe (español/inglés) para textos de la interfaz y contenido de modelos, con cambio de idioma persistido en sesión.
 
@@ -94,7 +94,7 @@ $post->getTranslation('title', app()->getLocale()); // Idioma actual
 |--------|-----|--------|
 | GET | `/lang/{locale}` | `language.switch` |
 
-El `LanguageController` valida que el locale esté en `config('locales.available')`, lo guarda en sesión y redirige a la página anterior.
+El `LanguageController` valida que el locale esté en `config('locales.available')`, lo guarda en sesión, normaliza el parámetro `?lang=` si estaba presente en la URL de origen (eliminándolo al volver al idioma por defecto `es`) y redirige a la página anterior.
 
 ### Componente Blade
 
@@ -107,10 +107,11 @@ Renderiza botones/banderas ES/EN con enlaces a `route('language.switch', $locale
 ### Middleware `SetLocale`
 
 Registrado en el grupo `web`, establece el idioma en cada request siguiendo este orden de prioridad:
-1. Parámetro de consulta `?lang=xx` (si es un locale válido, también lo persiste en sesión)
+1. Parámetro de consulta `?lang=xx` (si es un locale válido, también lo persiste en sesión; si coincide con el idioma por defecto `es` en peticiones `GET`/`HEAD` no JSON, redirige con `301` a la URL canónica limpia sin `?lang=es`)
 2. Sesión (`session('locale')`)
-3. Cabecera `Accept-Language` del navegador
-4. Idioma por defecto (`config('locales.default', config('app.locale', 'es'))`)
+3. Idioma por defecto (`config('locales.default', config('app.locale', 'es'))`)
+
+No negocia idioma automáticamente mediante `Accept-Language` para evitar servir idiomas distintos sobre la misma URL canónica a rastreadores como Googlebot.
 
 ---
 

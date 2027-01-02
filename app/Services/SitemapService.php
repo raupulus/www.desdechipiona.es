@@ -64,12 +64,20 @@ class SitemapService
 
     /**
      * Añade alternates hreflang multi-idioma y x-default a una URL.
+     * El idioma por defecto apunta siempre a la URL canónica limpia (sin ?lang=es)
+     * para evitar contradicciones entre hreflang y rel="canonical".
      */
     private function addHreflangAlternates(Url $url, string $baseUrl): Url
     {
+        $defaultLocale = (string) config('locales.default', 'es');
+
         foreach (config('locales.available', ['es', 'en']) as $locale) {
+            $alternateUrl = $locale === $defaultLocale
+                ? $baseUrl
+                : $baseUrl.'?lang='.$locale;
+
             $url->addAlternate(
-                url: $baseUrl.'?lang='.$locale,
+                url: $alternateUrl,
                 locale: $locale
             );
         }

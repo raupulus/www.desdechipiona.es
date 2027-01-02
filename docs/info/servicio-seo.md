@@ -1,6 +1,6 @@
 # Módulo: SeoService
 
-*Última actualización: 2026-11-04*
+*Última actualización: 2027-01-02*
 
 > Servicio para la gestión dinámica de meta tags SEO (title, description, OG, Twitter Cards, JSON-LD) con soporte para carga automática desde modelos (`Page`, `News`, `Post`).
 
@@ -82,7 +82,7 @@ public function show(string $slug, SeoService $seo): View
 
 La vista `resources/views/layouts/head.blade.php` recibe `$seo->toArray()` y genera:
 - Meta tags básicos (charset, viewport, csrf, title, description, keywords, robots)
-- Canonical URL y hreflang diferenciados por idioma (`?lang=es`, `?lang=en` y `x-default` hacia la URL canónica limpia)
+- Canonical URL y hreflang alineados por idioma (`hreflang="es"` y `x-default` apuntando a la URL canónica limpia, y `hreflang="en"` hacia `?lang=en`)
 - Open Graph completo (locale, title, site_name, type, description, image, url)
 - Twitter Cards (`summary_large_image`)
 - JSON-LD structured data (`WebSite` / `Article`)

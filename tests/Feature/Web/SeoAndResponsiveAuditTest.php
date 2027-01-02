@@ -138,8 +138,10 @@ class SeoAndResponsiveAuditTest extends TestCase
         ];
 
         foreach (['es', 'en'] as $locale) {
+            $this->flushSession();
+
             foreach ($routes as $item) {
-                $url = $item['url'].'?lang='.$locale;
+                $url = $locale === 'es' ? $item['url'] : $item['url'].'?lang='.$locale;
                 $response = $this->get($url);
                 $response->assertOk();
 
@@ -154,11 +156,12 @@ class SeoAndResponsiveAuditTest extends TestCase
                 $this->assertMatchesRegularExpression('/<title>[^<]{10,}<\/title>/u', $html, "Falta <title> válido en {$url}");
                 $this->assertMatchesRegularExpression('/<meta\s+name="description"\s+content="[^"\r\n]{20,}"\s*\/>/u', $html, "Falta <meta name=\"description\"> limpio en {$url}");
 
-                // 3. Canonical y hreflang bidireccional (es, en, x-default)
-                $this->assertMatchesRegularExpression('/<link\s+rel="canonical"\s+href="https?:\/\/[^"]+"\s*\/>/i', $html);
-                $this->assertStringContainsString('rel="alternate" hreflang="es"', $html);
-                $this->assertStringContainsString('rel="alternate" hreflang="en"', $html);
-                $this->assertStringContainsString('rel="alternate" hreflang="x-default"', $html);
+                // 3. Canonical y hreflang bidireccional alineado con URLs canónicas (es/x-default limpios, en con ?lang=en)
+                $this->assertStringContainsString('<link rel="canonical" href="'.$url.'" />', $html);
+                $this->assertStringContainsString('<link rel="alternate" hreflang="es" href="'.$item['url'].'" />', $html);
+                $this->assertStringContainsString('<link rel="alternate" hreflang="en" href="'.$item['url'].'?lang=en" />', $html);
+                $this->assertStringContainsString('<link rel="alternate" hreflang="x-default" href="'.$item['url'].'" />', $html);
+                $this->assertStringNotContainsString('?lang=es', $html);
 
                 // 4. Open Graph y Twitter Cards con imagen WebP obligatoria
                 $this->assertStringContainsString('<meta property="og:image:type" content="image/webp" />', $html);
@@ -270,7 +273,7 @@ class SeoAndResponsiveAuditTest extends TestCase
             'evidence_level' => EvidenceLevel::Consolidated,
         ]);
 
-        $response = $this->get(route('pages.show', $corpusPage->slug).'?lang=es');
+        $response = $this->get(route('pages.show', $corpusPage->slug));
         $response->assertOk();
 
         $html = (string) $response->getContent();
@@ -281,18 +284,52 @@ class SeoAndResponsiveAuditTest extends TestCase
         $this->assertStringContainsString('Otra Sección H1', $html);
     }
 
-    public function test_default_locale_query_param_canonicalizes_to_clean_url(): void
+    public function test_default_locale_query_param_redirects_permanently_and_hreflang_matches_canonical(): void
     {
         $pageUrl = route('pages.show', $this->page->slug);
 
-        // ?lang=es debe apuntar su canonical a la URL limpia sin ?lang=es
-        $esResponse = $this->get($pageUrl.'?lang=es');
-        $esResponse->assertOk();
-        $esResponse->assertSee('<link rel="canonical" href="'.$pageUrl.'" />', false);
+        // ?lang=es redirige 301 a la URL canónica limpia (conservando otros parámetros como page)
+        $this->get($pageUrl.'?lang=es')
+            ->assertStatus(301)
+            ->assertRedirect($pageUrl);
 
-        // ?lang=en debe mantener ?lang=en en su canonical
+        $this->get($pageUrl.'?lang=es&page=2')
+            ->assertStatus(301)
+            ->assertRedirect($pageUrl.'?page=2');
+
+        // La URL limpia sirve español aunque Accept-Language pida inglés y alinea canonical con hreflang="es"
+        $this->flushSession();
+        $esResponse = $this->withHeaders(['Accept-Language' => 'en-US,en;q=0.9'])
+            ->get($pageUrl);
+        $esResponse->assertOk();
+        $this->assertSame('es', app()->getLocale());
+        $esResponse->assertSee('<link rel="canonical" href="'.$pageUrl.'" />', false);
+        $esResponse->assertSee('<link rel="alternate" hreflang="es" href="'.$pageUrl.'" />', false);
+        $esResponse->assertSee('<link rel="alternate" hreflang="en" href="'.$pageUrl.'?lang=en" />', false);
+        $esResponse->assertSee('<link rel="alternate" hreflang="x-default" href="'.$pageUrl.'" />', false);
+
+        // ?lang=en mantiene ?lang=en en su canonical y enlaza hreflang="es" a la URL limpia
         $enResponse = $this->get($pageUrl.'?lang=en');
         $enResponse->assertOk();
+        $this->assertSame('en', app()->getLocale());
         $enResponse->assertSee('<link rel="canonical" href="'.$pageUrl.'?lang=en" />', false);
+        $enResponse->assertSee('<link rel="alternate" hreflang="es" href="'.$pageUrl.'" />', false);
+        $enResponse->assertSee('<link rel="alternate" hreflang="en" href="'.$pageUrl.'?lang=en" />', false);
+    }
+
+    public function test_language_switch_normalizes_lang_query_param_on_return_url(): void
+    {
+        $pageUrl = route('pages.show', $this->page->slug);
+
+        // Cambiar de EN a ES estando en ?lang=en elimina el parámetro ?lang=en de la redirección
+        $this->from($pageUrl.'?lang=en')
+            ->get(route('language.switch', 'es'))
+            ->assertRedirect($pageUrl);
+        $this->assertSame('es', session('locale'));
+
+        // Conserva otros parámetros de consulta (como paginación) al eliminar lang=en
+        $this->from($pageUrl.'?lang=en&page=2')
+            ->get(route('language.switch', 'es'))
+            ->assertRedirect($pageUrl.'?page=2');
     }
 }

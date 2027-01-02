@@ -20,7 +20,7 @@ use Tests\TestCase;
  * Tests de regresión de la Oleada 2 de auditoría:
  * - [AUD-07] Fallback seguro de `contact_email` cuando el setting existe con cadena vacía `''`.
  * - [AUD-08] Orden determinista en noticias relacionadas de `PageController` y páginas costeras en `WeatherController`.
- * - [AUD-09] Detección case-insensitive y con pesos `q=` de `Accept-Language` en `SetLocale`.
+ * - [AUD-09] Idioma determinista en `SetLocale` (ignora `Accept-Language` para proteger SEO canónico).
  * - [AUD-10] Saneamiento HTML defensivo en `GenericMail`.
  */
 class AuditWave2FunctionalTest extends TestCase
@@ -58,17 +58,24 @@ class AuditWave2FunctionalTest extends TestCase
         ]);
     }
 
-    public function test_set_locale_handles_uppercase_and_weighted_accept_language_headers(): void
+    public function test_set_locale_ignores_accept_language_header_and_serves_default_locale_on_clean_urls(): void
     {
         $this->withHeaders(['Accept-Language' => 'EN-US,en;q=0.9'])
             ->get(route('about'))
             ->assertOk();
-        $this->assertSame('en', app()->getLocale());
+        $this->assertSame('es', app()->getLocale());
 
         $this->flushSession();
 
         $this->withHeaders(['Accept-Language' => 'fr-FR,fr;q=0.9,en;q=0.8,es;q=0.5'])
             ->get(route('about'))
+            ->assertOk();
+        $this->assertSame('es', app()->getLocale());
+
+        $this->flushSession();
+
+        $this->withHeaders(['Accept-Language' => 'es-ES,es;q=0.9'])
+            ->get(route('about').'?lang=en')
             ->assertOk();
         $this->assertSame('en', app()->getLocale());
     }

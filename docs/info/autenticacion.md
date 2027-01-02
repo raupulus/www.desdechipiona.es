@@ -1,6 +1,6 @@
 # Módulo: Autenticación y Autorización
 
-*Última actualización: 2026-11-07*
+*Última actualización: 2027-01-02*
 
 > Autenticación web unificada en Filament `/admin`, autenticación API con Laravel Sanctum, protección Google reCAPTCHA v3 y rate limiting, policies de autorización por modelo, middlewares globales (`SetLocale`, `SecurityHeaders`) y guards de Filament.
 
@@ -106,11 +106,10 @@ Registradas en `app/Providers/AppServiceProvider.php` vía `Gate::policy()`:
 ## Middlewares Globales (`bootstrap/app.php`)
 
 ### 1. `SetLocale` (`app/Http/Middleware/SetLocale.php`)
-Añadido al grupo `web`. Establece el idioma activo en cada petición según este orden de prioridad:
-1. Parámetro de query `?lang=xx` (si está en `config('locales.available')`, y lo persiste en sesión).
+Añadido al grupo `web`. Establece el idioma activo en cada petición de forma determinista según este orden de prioridad (sin negociación por `Accept-Language`):
+1. Parámetro de query `?lang=xx` (si está en `config('locales.available')`, lo persiste en sesión; si coincide con el idioma por defecto en `GET`/`HEAD`, redirige `301` a la URL canónica limpia).
 2. Valor guardado en `session('locale')`.
-3. Cabecera `Accept-Language` del navegador.
-4. Fallback: `config('app.locale', 'es')`.
+3. Fallback: `config('locales.default', config('app.locale', 'es'))`.
 
 ### 2. `SecurityHeaders` (`app/Http/Middleware/SecurityHeaders.php`)
 Middleware global que inyecta cabeceras de seguridad en todas las respuestas HTTP:

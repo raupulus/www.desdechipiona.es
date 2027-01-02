@@ -1,6 +1,6 @@
 # Módulo: SitemapService
 
-*Última actualización: 2026-11-03*
+*Última actualización: 2027-01-02*
 
 > Generación automática del sitemap XML con todas las URLs públicas del sitio (estáticas, páginas enciclopédicas, noticias, refranes, utilidades y posts), con soporte de alternates hreflang para multi-idioma (es/en).
 
@@ -103,13 +103,14 @@ Schedule::command('sitemap:generate')
 
 ## Soporte multi-idioma (hreflang)
 
-Cada URL en el sitemap incluye alternates `<xhtml:link rel="alternate">` para los idiomas soportados (`es`, `en`). Los alternates se generan añadiendo el parámetro `?lang={locale}` a la URL principal:
+Cada URL en el sitemap incluye alternates `<xhtml:link rel="alternate">` para los idiomas soportados (`es`, `en`) y `x-default`. El idioma por defecto (`es`) y `x-default` apuntan siempre a la URL canónica limpia (sin `?lang=es`), mientras que los idiomas secundarios añaden `?lang={locale}`:
 
 ```xml
 <url>
-  <loc>https://example.com/blog/mi-post</loc>
-  <xhtml:link rel="alternate" hreflang="es" href="https://example.com/blog/mi-post?lang=es"/>
-  <xhtml:link rel="alternate" hreflang="en" href="https://example.com/blog/mi-post?lang=en"/>
+  <loc>https://example.com/paginas/faro-de-chipiona</loc>
+  <xhtml:link rel="alternate" hreflang="es" href="https://example.com/paginas/faro-de-chipiona"/>
+  <xhtml:link rel="alternate" hreflang="en" href="https://example.com/paginas/faro-de-chipiona?lang=en"/>
+  <xhtml:link rel="alternate" hreflang="x-default" href="https://example.com/paginas/faro-de-chipiona"/>
 </url>
 ```
 

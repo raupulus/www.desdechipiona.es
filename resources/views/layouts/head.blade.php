@@ -43,13 +43,19 @@
 <meta name="robots" content="{{ $pageRobots }}" />
 @unless($isErrorPage)
 @php
+    $defaultLocale = (string) config('locales.default', 'es');
     $pageParam = request()->query('page');
     $pageSuffix = ($pageParam && is_numeric($pageParam) && (int) $pageParam > 1) ? '&page='.(int) $pageParam : '';
     $defaultPageSuffix = ($pageParam && is_numeric($pageParam) && (int) $pageParam > 1) ? '?page='.(int) $pageParam : '';
 @endphp
 <link rel="canonical" href="{{ $pageUrl }}" />
 @foreach($availableLocales as $loc)
-<link rel="alternate" hreflang="{{ $loc }}" href="{{ $baseUrl }}?lang={{ $loc }}{{ $pageSuffix }}" />
+@php
+    $alternateHref = $loc === $defaultLocale
+        ? $baseUrl.$defaultPageSuffix
+        : $baseUrl.'?lang='.$loc.$pageSuffix;
+@endphp
+<link rel="alternate" hreflang="{{ $loc }}" href="{{ $alternateHref }}" />
 @endforeach
 <link rel="alternate" hreflang="x-default" href="{{ $baseUrl }}{{ $defaultPageSuffix }}" />
 @endunless
